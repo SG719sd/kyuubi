@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Inter } from 'next/font/google';
+import { unstable_rethrow } from 'next/navigation';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme/theme-provider';
 import { Header } from '@/components/layout/header';
@@ -156,6 +157,7 @@ export default async function RootLayout({
       userHubs = await HubService.getUserHubs(user.id);
     }
   } catch (err) {
+    unstable_rethrow(err);
     console.warn('[RootLayout] User session lookup failed:', err);
   }
 

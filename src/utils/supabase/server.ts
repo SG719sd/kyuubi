@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { unstable_rethrow } from 'next/navigation';
 import { Database } from '@/types/database.types';
 import { cache } from 'react';
 
@@ -38,6 +39,7 @@ export const getCurrentUser = cache(async () => {
     const { data: { user } } = await supabase.auth.getUser();
     return user ?? null;
   } catch (err) {
+    unstable_rethrow(err);
     console.warn('[getCurrentUser] Failed to retrieve user session:', err);
     return null;
   }
