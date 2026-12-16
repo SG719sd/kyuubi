@@ -7,12 +7,16 @@ export class ServiziService {
     return await ServiziRepository.getByHubId(hubId);
   }
 
+  static async listServiziLite(hubId: string) {
+    return await ServiziRepository.getCatalogLiteByHubId(hubId);
+  }
+
   static async listPrenotabili(hubId: string) {
     return await ServiziRepository.getPrenotabiliByHubId(hubId);
   }
 
-  static async getServizioById(id: number) {
-    return await ServiziRepository.getById(id);
+  static async getServizioById(id: number, hubId?: string) {
+    return await ServiziRepository.getById(id, hubId);
   }
 
   static async createServizio(input: ServizioInput) {
@@ -21,29 +25,33 @@ export class ServiziService {
     return await ServiziRepository.create({ ...validated, immagine: immagine || null });
   }
 
-  static async updateServizio(id: number, input: Partial<ServizioInput>) {
+  static async updateServizio(id: number, input: Partial<ServizioInput>, hubId?: string) {
     const cleanedInput = Object.fromEntries(
       Object.entries(input).filter(([, v]) => v !== undefined)
     );
-    return await ServiziRepository.update(id, cleanedInput);
+    const validated = servizioSchema.omit({ id_hub: true }).partial().parse(cleanedInput);
+    return await ServiziRepository.update(id, validated, hubId);
   }
 
-  static async updateImmagineServizio(id: number, url: string | null) {
+  static async updateImmagineServizio(id: number, url: string | null, hubId?: string) {
     const formattedUrl = url && url.trim() ? url.trim() : null;
-    const existing = await ServiziRepository.getById(id);
-    const updated = await ServiziRepository.updateImmagine(id, formattedUrl);
+    if (formattedUrl) {
+      servizioSchema.shape.immagine.parse(formattedUrl);
+    }
+    const existing = await ServiziRepository.getById(id, hubId);
+    const updated = await ServiziRepository.updateImmagine(id, formattedUrl, hubId);
     if (existing?.immagine && existing.immagine !== formattedUrl) {
       StorageService.cleanupOldMedia(existing.immagine, formattedUrl);
     }
     return updated;
   }
 
-  static async deleteServizio(id: number) {
-    const existing = await ServiziRepository.getById(id);
+  static async deleteServizio(id: number, hubId?: string) {
+    const existing = await ServiziRepository.getById(id, hubId);
     if (existing?.immagine) {
       StorageService.cleanupOldMedia(existing.immagine);
     }
-    return await ServiziRepository.softDelete(id);
+    return await ServiziRepository.softDelete(id, hubId);
   }
 
 }

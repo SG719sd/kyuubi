@@ -1,21 +1,48 @@
 import { createServerClient } from '@supabase/ssr';
 import { NextResponse, type NextRequest } from 'next/server';
 import { Database } from '@/types/database.types';
+import { signProxyContext } from '@/server/auth/proxy-signature';
 
 interface ProfAccessQueryResult {
   id: number;
   id_hub: string;
   ruolo: string;
-  admin: boolean; // <--- Aggiunto campo admin
+  admin: boolean;
   hubs: {
     id: string;
     slug: string;
+    nome: string | null;
+    is_active: boolean | null;
   } | null;
 }
 
+const INTERNAL_CONTEXT_HEADERS = [
+  'x-user-id',
+  'x-proxy-sig',
+  'x-hub-id',
+  'x-hub-slug',
+  'x-hub-nome',
+  'x-hub-active',
+  'x-professionista-id',
+  'x-professionista-ruolo',
+  'x-professionista-admin',
+] as const;
+
+function createSanitizedHeaders(source: Headers): Headers {
+  const clean = new Headers(source);
+  for (const key of INTERNAL_CONTEXT_HEADERS) {
+    clean.delete(key);
+  }
+  return clean;
+}
+
 export async function updateSession(request: NextRequest) {
+  const sanitizedHeaders = createSanitizedHeaders(request.headers);
+
   let supabaseResponse = NextResponse.next({
-    request,
+    request: {
+      headers: sanitizedHeaders,
+    },
   });
 
   const pathname = request.nextUrl.pathname;
@@ -23,12 +50,12 @@ export async function updateSession(request: NextRequest) {
   const isDashboardRoute = pathname.startsWith('/dashboard');
   const isRootRoute = pathname === '/';
 
-  // Per pagine pubbliche informative (prezzi, privacy, supporto, termini), restituisci subito
+  // Per pagine pubbliche informative (prezzi, privacy, supporto, termini), restituisci subito con header sanitizzati
   if (!isAuthRoute && !isDashboardRoute && !isRootRoute) {
     return supabaseResponse;
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || 'https://memjlrhljifrwjqyymil.supabase.co';
+  const supabaseUrl = process.env.SUPABASE_URL || 'https://placeholder.supabase.co';
   const supabaseKey = process.env.SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
   let user = null;
@@ -46,7 +73,9 @@ export async function updateSession(request: NextRequest) {
           setAll(cookiesToSet) {
             cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
             supabaseResponse = NextResponse.next({
-              request,
+              request: {
+                headers: sanitizedHeaders,
+              },
             });
             cookiesToSet.forEach(({ name, value, options }) =>
               supabaseResponse.cookies.set(name, value, options)
@@ -91,7 +120,7 @@ export async function updateSession(request: NextRequest) {
             id_hub,
             ruolo,
             admin,
-            hubs!inner(id, slug)
+            hubs!inner(id, slug, nome, is_active)
           `)
           .eq('id_user', user.id)
           .eq('hubs.slug', slugHub)
@@ -109,20 +138,35 @@ export async function updateSession(request: NextRequest) {
           return NextResponse.redirect(url);
         }
 
-        // Iniettiamo gli header per renderli disponibili al server component / layout
-        const requestHeaders = new Headers(request.headers);
-        requestHeaders.set('x-hub-id', profAccess.id_hub);
-        requestHeaders.set('x-hub-slug', slugHub);
-        requestHeaders.set('x-professionista-id', String(profAccess.id));
-        requestHeaders.set('x-professionista-ruolo', profAccess.ruolo || '');
-        // SETTIAMO ESPLICITAMENTE L'HEADER ADMIN COME STRINGA 'true' O 'false'
-        requestHeaders.set('x-professionista-admin', String(Boolean(profAccess.admin)));
+        // Iniettiamo gli header verificati e firmati per renderli disponibili al server component / layout
+        const verifiedHeaders = createSanitizedHeaders(request.headers);
+        const isAdminBool = Boolean(profAccess.admin);
+        const proxySig = signProxyContext({
+          userId: user.id,
+          hubId: profAccess.id_hub,
+          hubSlug: slugHub,
+          profId: profAccess.id,
+          admin: isAdminBool,
+        });
+        verifiedHeaders.set('x-user-id', user.id);
+        verifiedHeaders.set('x-proxy-sig', proxySig);
+        verifiedHeaders.set('x-hub-id', profAccess.id_hub);
+        verifiedHeaders.set('x-hub-slug', slugHub);
+        verifiedHeaders.set('x-hub-nome', encodeURIComponent(profAccess.hubs?.nome || ''));
+        verifiedHeaders.set('x-hub-active', String(profAccess.hubs?.is_active !== false));
+        verifiedHeaders.set('x-professionista-id', String(profAccess.id));
+        verifiedHeaders.set('x-professionista-ruolo', profAccess.ruolo || '');
+        verifiedHeaders.set('x-professionista-admin', String(isAdminBool));
 
-        // Re-inizializziamo la risposta facendo passare gli header aggiornati
+        // Preserviamo eventuali cookie di sessione aggiornati nella risposta precedente
+        const existingCookies = supabaseResponse.cookies.getAll();
         supabaseResponse = NextResponse.next({
           request: {
-            headers: requestHeaders,
+            headers: verifiedHeaders,
           },
+        });
+        existingCookies.forEach((cookie) => {
+          supabaseResponse.cookies.set(cookie);
         });
       } catch (err) {
         console.warn('[Supabase Middleware] Hub access check failed:', err);

@@ -1,47 +1,134 @@
 'use client';
 
-import { useState, useMemo } from 'react';
-import { Plus, Search, Phone, Mail, MapPin, User, Edit3, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
-import RubricaDrawer from './rubrica-drawer';
-import { deleteRubricaAction } from '@/server/actions/rubrica.actions';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import dynamic from 'next/dynamic';
+import {
+  Plus,
+  Search,
+  Phone,
+  Mail,
+  MapPin,
+  User,
+  Edit3,
+  Trash2,
+  ChevronLeft,
+  ChevronRight,
+  CalendarCheck,
+  Loader2,
+} from 'lucide-react';
+
+const RubricaDrawer = dynamic(() => import('./rubrica-drawer'), {
+  ssr: false,
+});
+import {
+  deleteRubricaAction,
+  listRubricaPaginatedAction,
+} from '@/server/actions/rubrica.actions';
+import type { RubricaPaginatedResult } from '@/server/repositories/rubrica.repository';
 
 export default function RubricaView({
-  contatti,
+  initialData,
+  initialSearch = '',
   hubId,
   hubSlug,
   isAdmin,
 }: {
-  contatti: any[];
+  initialData: RubricaPaginatedResult;
+  initialSearch?: string;
   hubId: string;
   hubSlug: string;
   isAdmin: boolean;
 }) {
-  const [search, setSearch] = useState('');
+  const [items, setItems] = useState<any[]>(initialData.items);
+  const [totalItems, setTotalItems] = useState<number>(initialData.total);
+  const [currentPage, setCurrentPage] = useState<number>(initialData.page);
+  const [pageSize, setPageSize] = useState<number>(initialData.pageSize);
+  const [search, setSearch] = useState<string>(initialSearch);
+  const [isLoadingPage, setIsLoadingPage] = useState(false);
+
   const [selectedContatto, setSelectedContatto] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(12);
+  const [drawerInitialTab, setDrawerInitialTab] = useState<'dati' | 'storico'>('dati');
 
-  const filteredContatti = useMemo(() => {
-    const term = search.trim().toLowerCase();
-    if (!term) return contatti;
-    return contatti.filter((c) => {
-      const nomeCompleto = `${c.nome} ${c.cognome || ''}`.toLowerCase();
-      const tel = (c.telefono || '').toLowerCase();
-      const email = (c.email || '').toLowerCase();
-      return nomeCompleto.includes(term) || tel.includes(term) || email.includes(term);
-    });
-  }, [contatti, search]);
+  const requestSeqRef = useRef(0);
+  const lastFetchedSearchRef = useRef<string>(initialSearch);
 
-  const totalItems = filteredContatti.length;
+  // Sincronizza se cambiano i dati iniziali da SSR
+  useEffect(() => {
+    setItems(initialData.items);
+    setTotalItems(initialData.total);
+    setCurrentPage(initialData.page);
+    setPageSize(initialData.pageSize);
+    lastFetchedSearchRef.current = initialSearch;
+  }, [initialData, initialSearch]);
+
+  const syncUrlParams = useCallback((nextSearch: string, nextPage: number, nextSize: number) => {
+    if (typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (nextSearch.trim()) {
+      params.set('q', nextSearch.trim());
+    } else {
+      params.delete('q');
+    }
+    if (nextPage > 1) {
+      params.set('page', String(nextPage));
+    } else {
+      params.delete('page');
+    }
+    if (nextSize !== 12) {
+      params.set('pageSize', String(nextSize));
+    } else {
+      params.delete('pageSize');
+    }
+    const qs = params.toString();
+    const nextUrl = qs ? `${window.location.pathname}?${qs}` : window.location.pathname;
+    window.history.replaceState(null, '', nextUrl);
+  }, []);
+
+  const fetchPage = useCallback(
+    async (targetPage: number, targetSearch: string, targetSize: number) => {
+      const seq = ++requestSeqRef.current;
+      lastFetchedSearchRef.current = targetSearch;
+      setIsLoadingPage(true);
+      try {
+        const res = await listRubricaPaginatedAction(hubId, {
+          search: targetSearch,
+          page: targetPage,
+          pageSize: targetSize,
+        });
+        if (requestSeqRef.current !== seq) return;
+        if (res.success && res.data) {
+          setItems(res.data.items);
+          setTotalItems(res.data.total);
+          setCurrentPage(res.data.page);
+          setPageSize(res.data.pageSize);
+          syncUrlParams(targetSearch, res.data.page, res.data.pageSize);
+        }
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setIsLoadingPage(false);
+        }
+      }
+    },
+    [hubId, syncUrlParams]
+  );
+
+  // Debounce ricerca lato server (280ms) solo quando il testo cambia davvero
+  useEffect(() => {
+    if (search === lastFetchedSearchRef.current) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      void fetchPage(1, search, pageSize);
+    }, 280);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [search]);
+
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
   const safePage = Math.min(currentPage, totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const endIndex = Math.min(startIndex + pageSize, totalItems);
-
-  const paginatedContatti = useMemo(() => {
-    return filteredContatti.slice(startIndex, endIndex);
-  }, [filteredContatti, startIndex, endIndex]);
+  const startIndex = totalItems === 0 ? 0 : (safePage - 1) * pageSize;
+  const endIndex = Math.min(startIndex + items.length, totalItems);
 
   const handleSearchChange = (val: string) => {
     setSearch(val);
@@ -51,21 +138,34 @@ export default function RubricaView({
   const handlePageSizeChange = (newSize: number) => {
     setPageSize(newSize);
     setCurrentPage(1);
+    void fetchPage(1, search, newSize);
+  };
+
+  const handleGoToPage = (targetPage: number) => {
+    const clamped = Math.min(Math.max(1, targetPage), totalPages);
+    setCurrentPage(clamped);
+    void fetchPage(clamped, search, pageSize);
   };
 
   const handleOpenCreate = () => {
     setSelectedContatto(null);
+    setDrawerInitialTab('dati');
     setIsDrawerOpen(true);
   };
 
-  const handleOpenEdit = (contatto: any) => {
+  const handleOpenEdit = (contatto: any, tab: 'dati' | 'storico' = 'dati') => {
     setSelectedContatto(contatto);
+    setDrawerInitialTab(tab);
     setIsDrawerOpen(true);
   };
 
   const handleDelete = async (id: number, nome: string) => {
     if (!confirm(`Sei sicuro di voler eliminare "${nome}" dalla rubrica?`)) return;
-    await deleteRubricaAction(id, hubSlug);
+    const res = await deleteRubricaAction(id, hubSlug);
+    if (res.success) {
+      const nextPage = items.length === 1 && safePage > 1 ? safePage - 1 : safePage;
+      await fetchPage(nextPage, search, pageSize);
+    }
   };
 
   const getPageNumbers = () => {
@@ -95,9 +195,12 @@ export default function RubricaView({
               type="text"
               value={search}
               onChange={(e) => handleSearchChange(e.target.value)}
-              placeholder="Cerca per nome, cognome o telefono..."
-              className="w-full pl-9 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder-slate-400 min-h-[42px]"
+              placeholder="Cerca per nome, cognome, telefono o email..."
+              className="w-full pl-9 pr-9 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition-all placeholder-slate-400 min-h-[42px]"
             />
+            {isLoadingPage && (
+              <Loader2 className="w-4 h-4 text-indigo-500 animate-spin absolute right-3 top-1/2 -translate-y-1/2" />
+            )}
           </div>
           <div className="hidden sm:flex items-center gap-3 text-xs text-slate-500 font-medium px-1 shrink-0">
             <span>
@@ -151,15 +254,19 @@ export default function RubricaView({
       </div>
 
       {/* Griglia Contatti */}
-      {filteredContatti.length === 0 ? (
+      {items.length === 0 ? (
         <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-12 text-center shadow-xs">
           <User className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
           <p className="text-sm font-bold text-slate-700 dark:text-slate-300">Nessun contatto trovato</p>
           <p className="text-xs text-slate-400 mt-1">Aggiungi nuovi contatti o modifica la ricerca.</p>
         </div>
       ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {paginatedContatti.map((contatto) => (
+        <div
+          className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5 transition-opacity ${
+            isLoadingPage ? 'opacity-60' : 'opacity-100'
+          }`}
+        >
+          {items.map((contatto) => (
             <div
               key={contatto.id}
               className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4 relative overflow-hidden"
@@ -168,7 +275,7 @@ export default function RubricaView({
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex items-center gap-3">
                     <div className="w-10 h-10 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 text-indigo-600 dark:text-indigo-400 flex items-center justify-center font-bold text-sm shrink-0 shadow-inner">
-                      {contatto.nome[0].toUpperCase()}
+                      {(contatto.nome?.[0] || '?').toUpperCase()}
                     </div>
                     <div className="min-w-0">
                       <h3 className="font-bold text-sm text-slate-900 dark:text-white truncate">
@@ -221,30 +328,43 @@ export default function RubricaView({
 
                   {contatto.note && (
                     <p className="text-[11px] bg-slate-50 dark:bg-slate-950/50 p-2.5 rounded-xl border border-slate-100 dark:border-slate-800 text-slate-500 dark:text-slate-400 italic">
-                      "{contatto.note}"
+                      &ldquo;{contatto.note}&rdquo;
                     </p>
                   )}
                 </div>
               </div>
 
-              {isAdmin && (
-                <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-end items-center gap-2">
+              <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex justify-between items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => handleOpenEdit(contatto, 'storico')}
+                  className="px-3 py-2 text-xs font-bold text-indigo-600 dark:text-indigo-400 bg-indigo-50/70 dark:bg-indigo-950/40 hover:bg-indigo-100 dark:hover:bg-indigo-950/70 rounded-xl transition-all cursor-pointer min-h-[40px] flex items-center gap-1.5"
+                >
+                  <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span>Storico</span>
+                </button>
+
+                <div className="flex items-center gap-1.5">
                   <button
-                    onClick={() => handleOpenEdit(contatto)}
-                    className="p-2 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
-                    title="Modifica"
+                    type="button"
+                    onClick={() => handleOpenEdit(contatto, 'dati')}
+                    className="p-2 text-slate-500 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-xl transition-all cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+                    title={isAdmin ? 'Modifica contatto' : 'Dettagli contatto'}
                   >
                     <Edit3 className="w-4 h-4" />
                   </button>
-                  <button
-                    onClick={() => handleDelete(contatto.id, `${contatto.nome} ${contatto.cognome || ''}`)}
-                    className="p-2 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
-                    title="Elimina"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  {isAdmin && (
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(contatto.id, `${contatto.nome} ${contatto.cognome || ''}`)}
+                      className="p-2 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+                      title="Elimina"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  )}
                 </div>
-              )}
+              </div>
             </div>
           ))}
         </div>
@@ -261,8 +381,8 @@ export default function RubricaView({
 
           <div className="flex items-center gap-1.5">
             <button
-              onClick={() => setCurrentPage((p) => Math.max(1, p - 1))}
-              disabled={safePage <= 1}
+              onClick={() => handleGoToPage(safePage - 1)}
+              disabled={safePage <= 1 || isLoadingPage}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Pagina precedente"
             >
@@ -282,7 +402,8 @@ export default function RubricaView({
                 return (
                   <button
                     key={`page-${pageNum}`}
-                    onClick={() => setCurrentPage(Number(pageNum))}
+                    onClick={() => handleGoToPage(Number(pageNum))}
+                    disabled={isLoadingPage}
                     className={`min-w-[36px] h-9 text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center ${
                       isActive
                         ? 'bg-indigo-600 text-white shadow-xs'
@@ -296,8 +417,8 @@ export default function RubricaView({
             </div>
 
             <button
-              onClick={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-              disabled={safePage >= totalPages}
+              onClick={() => handleGoToPage(safePage + 1)}
+              disabled={safePage >= totalPages || isLoadingPage}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 disabled:opacity-40 disabled:pointer-events-none transition-all cursor-pointer min-w-[36px] min-h-[36px] flex items-center justify-center"
               title="Pagina successiva"
             >
@@ -308,13 +429,18 @@ export default function RubricaView({
       )}
 
       {/* Drawer Form */}
-      <RubricaDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        contatto={selectedContatto}
-      />
+      {isDrawerOpen && (
+        <RubricaDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          contatto={selectedContatto}
+          isAdmin={isAdmin}
+          initialTab={drawerInitialTab}
+          onSaved={() => void fetchPage(safePage, search, pageSize)}
+        />
+      )}
     </div>
   );
 }

@@ -9,15 +9,27 @@ export const dynamic = 'force-dynamic';
 
 export default async function RubricaPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slugHub: string }>;
+  searchParams: Promise<{ q?: string; page?: string; pageSize?: string }>;
 }) {
   const { slugHub } = await params;
+  const sp = await searchParams;
   const ctx = await getHubContext(slugHub);
 
   if (!ctx) notFound();
 
-  const contatti = await RubricaService.listContatti(ctx.hubId);
+  const initialSearch = typeof sp.q === 'string' ? sp.q : '';
+  const initialPage = Math.max(Number(sp.page) || 1, 1);
+  const parsedSize = Number(sp.pageSize) || 12;
+  const initialPageSize = [12, 24, 48].includes(parsedSize) ? parsedSize : 12;
+
+  const paginated = await RubricaService.listContattiPaginated(ctx.hubId, {
+    search: initialSearch,
+    page: initialPage,
+    pageSize: initialPageSize,
+  });
 
   return (
     <HubPageWrapper slugHub={slugHub}>
@@ -51,7 +63,8 @@ export default async function RubricaPage({
 
       {/* Vista Gestionale (Client Component) */}
       <RubricaView
-        contatti={contatti}
+        initialData={paginated}
+        initialSearch={initialSearch}
         hubId={ctx.hubId}
         hubSlug={slugHub}
         isAdmin={ctx.isAdmin}

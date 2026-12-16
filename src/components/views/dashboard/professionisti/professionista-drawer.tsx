@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X, UserCheck, User } from "lucide-react";
 import { compressAndConvertToWebP } from "@/lib/image-optimizer";
@@ -87,6 +88,14 @@ export default function ProfessionistaDrawer({
     setImageFile(null);
     setErrorMsg(null);
   }, [initialData, isOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (imagePreview.startsWith("blob:")) {
+        URL.revokeObjectURL(imagePreview);
+      }
+    };
+  }, [imagePreview]);
 
   if (!isOpen) return null;
 
@@ -228,12 +237,15 @@ export default function ProfessionistaDrawer({
                 Avatar Professionista
               </label>
               <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4">
-                <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
+                <div className="relative w-14 h-14 sm:w-16 sm:h-16 rounded-full bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center shrink-0">
                   {imagePreview ? (
-                    <img
+                    <Image
                       src={imagePreview}
                       alt="Preview"
-                      className="w-full h-full object-cover"
+                      fill
+                      sizes="64px"
+                      unoptimized
+                      className="object-cover"
                     />
                   ) : (
                     <User className="w-7 h-7 text-slate-400 dark:text-slate-600" />

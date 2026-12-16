@@ -1,6 +1,6 @@
 import { notFound, redirect } from 'next/navigation';
 import { getCurrentUser } from '@/utils/supabase/server';
-import { HubService } from '@/server/services/hub.service';
+import { getHubContext } from '@/server/auth/context';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 
@@ -12,21 +12,18 @@ export default async function HubSlugLayout({
   params: Promise<{ slugHub: string }>;
 }) {
   const { slugHub } = await params;
-  const user = await getCurrentUser();
+  const ctx = await getHubContext(slugHub);
 
-  if (!user) {
-    redirect('/login');
-  }
-
-  // Verifica che l'hub esista e che l'utente loggato sia un professionista attivo autorizzato per questo hub
-  const rawData = await HubService.getHubWithProfessionista(slugHub, user.id);
-
-  if (!rawData || !rawData.hub || !rawData.professionista) {
+  if (!ctx) {
+    const user = await getCurrentUser();
+    if (!user) {
+      redirect('/login');
+    }
     notFound();
   }
 
   // Se l'hub è stato bloccato / disattivato manualmente dall'amministrazione (is_active === false)
-  if (rawData.hub.is_active === false) {
+  if (ctx.hubActive === false) {
     return (
       <div className="min-h-[70vh] flex items-center justify-center p-4">
         <div className="max-w-md w-full bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/50 rounded-3xl p-8 text-center shadow-xl space-y-5">
@@ -38,7 +35,7 @@ export default async function HubSlugLayout({
               Hub Sospeso o Bloccato
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-              L'Hub <strong>{rawData.hub.nome}</strong> è stato temporaneamente disattivato dall'amministrazione.
+              L&apos;Hub <strong>{ctx.hubNome || slugHub}</strong> è stato temporaneamente disattivato dall&apos;amministrazione.
             </p>
           </div>
           <div className="pt-2">

@@ -1,4 +1,4 @@
-import { createClient, createAdminClient } from "@/utils/supabase/server";
+import { createClient } from "@/utils/supabase/server";
 import { HubRow, TablesInsert } from "@/types";
 
 export class HubRepository {
@@ -70,46 +70,6 @@ export class HubRepository {
       });
     }
 
-    // Fallback con client admin se le query anonime restituiscono vuoto e abbiamo il service role
-    if (hubMap.size === 0 && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const [adminProfRes, adminOwnedRes] = await Promise.all([
-          adminClient
-            .from('professionisti')
-            .select(`hubs!inner(*)`)
-            .eq('id_user', userId)
-            .eq('is_active', true)
-            .is('deleted_at', null)
-            .is('hubs.deleted_at', null),
-          adminClient
-            .from('hubs')
-            .select('*')
-            .eq('id_user', userId)
-            .is('deleted_at', null),
-        ]);
-
-        const adminProfHubs = adminProfRes.data;
-        const adminOwnedHubs = adminOwnedRes.data;
-
-        if (adminProfHubs && Array.isArray(adminProfHubs)) {
-          adminProfHubs.forEach((item: any) => {
-            if (item.hubs && item.hubs.id) {
-              hubMap.set(item.hubs.id, item.hubs as HubRow);
-            }
-          });
-        }
-
-        if (adminOwnedHubs && Array.isArray(adminOwnedHubs)) {
-          adminOwnedHubs.forEach((hub: any) => {
-            if (hub && hub.id) {
-              hubMap.set(hub.id, hub as HubRow);
-            }
-          });
-        }
-      }
-    }
-
     return Array.from(hubMap.values());
   }
 
@@ -140,5 +100,18 @@ export class HubRepository {
       hub: hub as unknown as HubRow, 
       professionista 
     };
+  }
+
+  static async findOverviewById(hubId: string) {
+    const supabase = await createClient();
+    const { data, error } = await supabase
+      .from('hubs')
+      .select('id, slug, nome, logo_url, is_visible, is_active, indirizzo, citta, email, telefono, sito_web')
+      .eq('id', hubId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return data;
   }
 }

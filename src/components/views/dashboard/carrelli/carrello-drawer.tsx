@@ -22,6 +22,8 @@ import {
   UtensilsCrossed,
   Wrench,
   PackageCheck,
+  RotateCcw,
+  Loader2,
 } from 'lucide-react';
 
 import {
@@ -30,6 +32,8 @@ import {
 } from '@/server/actions/prenotazioni.actions';
 import { createRubricaAction } from '@/server/actions/rubrica.actions';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
+import ClientBookingsHistory from '@/components/views/dashboard/client-bookings-history';
+import { useRubricaSearch } from '@/components/views/dashboard/use-rubrica-search';
 
 interface Props {
   isOpen: boolean;
@@ -89,10 +93,20 @@ export default function CarrelloDrawer({
   const [note, setNote] = useState('');
   const [stato, setStato] = useState<'pending' | 'confermata' | 'completata' | 'cancellata'>('pending');
 
-  // Clienti list locale sincronizzata
-  const [clientiList, setClientiList] = useState<any[]>(clienti);
+  // Ricerca clienti asincrona sincronizzata con cache locale e DB
   const [clientSearchQuery, setClientSearchQuery] = useState('');
   const [isClientSearchOpen, setIsClientSearchOpen] = useState(false);
+  const {
+    clientiList,
+    filteredClienti,
+    isSearchingClients,
+    addClientToCache,
+  } = useRubricaSearch({
+    hubId,
+    initialClients: clienti,
+    searchQuery: clientSearchQuery,
+    isSearchOpen: isClientSearchOpen,
+  });
   const [showQuickAddClient, setShowQuickAddClient] = useState(false);
   const [quickClientSuccessMsg, setQuickClientSuccessMsg] = useState<string | null>(null);
   const [removedClient, setRemovedClient] = useState<any | null>(null);
@@ -112,13 +126,10 @@ export default function CarrelloDrawer({
 
   // Selected items list
   const [items, setItems] = useState<ItemLine[]>([]);
+  const [manualTotalPrice, setManualTotalPrice] = useState<string | null>(null);
 
   // Search query in catalogue
   const [itemSearchQuery, setItemSearchQuery] = useState('');
-
-  useEffect(() => {
-    setClientiList(clienti);
-  }, [clienti]);
 
   // Initialize form
   useEffect(() => {
@@ -176,8 +187,26 @@ export default function CarrelloDrawer({
           };
         });
         setItems(mappedItems);
+        const mappedSum = mappedItems.reduce(
+          (acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1),
+          0
+        );
+        if (
+          initialData.totale !== null &&
+          initialData.totale !== undefined &&
+          Math.abs(Number(initialData.totale) - mappedSum) > 0.005
+        ) {
+          setManualTotalPrice(Number(initialData.totale).toFixed(2));
+        } else {
+          setManualTotalPrice(null);
+        }
       } else {
         setItems([]);
+        setManualTotalPrice(
+          initialData.totale !== null && initialData.totale !== undefined && Number(initialData.totale) > 0
+            ? Number(initialData.totale).toFixed(2)
+            : null
+        );
       }
     } else {
       // Create new carrello
@@ -195,6 +224,7 @@ export default function CarrelloDrawer({
       setDateStr(initialDate || new Date().toISOString().slice(0, 10));
       setTimeStr(initialTime || '11:00');
       setItems([]);
+      setManualTotalPrice(null);
       setCatalogTab('prodotto');
     }
 
@@ -240,17 +270,6 @@ export default function CarrelloDrawer({
       setTitolo(`Carrello ${clientToRestore.nome}`);
     }
   };
-
-  const filteredClienti = useMemo(() => {
-    const q = clientSearchQuery.trim().toLowerCase();
-    if (!q) return clientiList.slice(0, 8);
-    return clientiList.filter((c) => {
-      const full = `${c.nome || ''} ${c.cognome || ''}`.toLowerCase();
-      const tel = (c.telefono || '').toLowerCase();
-      const email = (c.email || '').toLowerCase();
-      return full.includes(q) || tel.includes(q) || email.includes(q);
-    });
-  }, [clientiList, clientSearchQuery]);
 
   const handleOpenQuickAdd = () => {
     setShowQuickAddClient(true);
@@ -301,7 +320,7 @@ export default function CarrelloDrawer({
 
       if (res.success && res.data) {
         const newClient = res.data;
-        setClientiList((prev) => [newClient, ...prev]);
+        addClientToCache(newClient);
         setSelectedClienteId(newClient.id);
         setRemovedClient(null);
         if (!titolo.trim()) {
@@ -426,6 +445,16 @@ export default function CarrelloDrawer({
     return items.reduce((acc, it) => acc + (it.prezzo || 0) * (it.quantita || 1), 0);
   }, [items]);
 
+  const finalTotalPrice = useMemo(() => {
+    if (manualTotalPrice === null) return totalPrice;
+    const parsed = Number(manualTotalPrice.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 0) return totalPrice;
+    return parsed;
+  }, [manualTotalPrice, totalPrice]);
+
+  const isTotalOverridden =
+    manualTotalPrice !== null && Math.abs(finalTotalPrice - totalPrice) > 0.005;
+
   const calculatedEndTime = useMemo(() => {
     if (!dateStr || !timeStr) return '';
     try {
@@ -490,6 +519,7 @@ export default function CarrelloDrawer({
       agenda: true,
       ordini: true,
       tms_inizio: startISO,
+      totale: Number(finalTotalPrice.toFixed(2)),
       items: items.map((it) => ({
         id_item: it.id_item,
         tipo: it.tipo || 'prodotto',
@@ -648,51 +678,63 @@ export default function CarrelloDrawer({
 
                 {/* Cliente Selezionato Badge */}
                 {currentClient ? (
-                  <div className="p-3 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {currentClient.nome} {currentClient.cognome || ''}
-                        </span>
-                      </div>
-                      {currentClient.telefono && (
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                          <span>{currentClient.telefono}</span>
-                          <a
-                            href={`tel:${currentClient.telefono}`}
-                            className="text-amber-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <Phone className="w-3 h-3" />
-                          </a>
-                          <a
-                            href={getWhatsAppLink()}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-emerald-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <MessageCircle className="w-3 h-3" />
-                          </a>
+                  <div className="space-y-2.5">
+                    <div className="p-3 bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-900/60 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {currentClient.nome} {currentClient.cognome || ''}
+                          </span>
                         </div>
-                      )}
+                        {currentClient.telefono && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                            <span>{currentClient.telefono}</span>
+                            <a
+                              href={`tel:${currentClient.telefono}`}
+                              className="text-amber-600 hover:underline flex items-center gap-0.5"
+                            >
+                              <Phone className="w-3 h-3" />
+                            </a>
+                            <a
+                              href={getWhatsAppLink()}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-emerald-600 hover:underline flex items-center gap-0.5"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleStartChangeClient}
+                          className="px-2.5 py-1.5 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer transition-colors min-h-[36px]"
+                        >
+                          Cambia
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemoveClient}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          title="Rimuovi cliente"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleStartChangeClient}
-                        className="px-2 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer transition-colors"
-                      >
-                        Cambia
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRemoveClient}
-                        className="p-1 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer transition-colors"
-                        title="Rimuovi cliente"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+                    <ClientBookingsHistory
+                      hubId={hubId}
+                      rubricaId={currentClient.id}
+                      userId={currentClient.id_user}
+                      variant="compact"
+                      excludeBookingId={initialData?.id}
+                      accentColor="amber"
+                      defaultExpanded={true}
+                    />
                   </div>
                 ) : showQuickAddClient ? (
                   /* Form Rapido Aggiunta Cliente */
@@ -768,7 +810,11 @@ export default function CarrelloDrawer({
                 ) : (
                   /* Campo Ricerca Cliente */
                   <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                    {isSearchingClients ? (
+                      <Loader2 className="w-3.5 h-3.5 text-amber-500 animate-spin absolute left-3 top-2.5 pointer-events-none" />
+                    ) : (
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                    )}
                     <input
                       type="text"
                       placeholder="Cerca cliente per nome, telefono o email (o lascia vuoto per vendita al banco)..."
@@ -778,8 +824,20 @@ export default function CarrelloDrawer({
                         setIsClientSearchOpen(true);
                       }}
                       onFocus={() => setIsClientSearchOpen(true)}
-                      className="w-full pl-9 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-amber-500/20"
+                      className="w-full pl-9 pr-8 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white placeholder-slate-400 focus:ring-2 focus:ring-amber-500/20"
                     />
+                    {clientSearchQuery && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setClientSearchQuery('');
+                          setIsClientSearchOpen(false);
+                        }}
+                        className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    )}
 
                     {isClientSearchOpen && (
                       <div className="absolute top-full left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg max-h-48 overflow-y-auto z-30 divide-y divide-slate-100 dark:divide-slate-800">
@@ -789,6 +847,7 @@ export default function CarrelloDrawer({
                               key={c.id}
                               type="button"
                               onClick={() => {
+                                addClientToCache(c);
                                 setSelectedClienteId(c.id);
                                 setIsClientSearchOpen(false);
                                 setClientSearchQuery('');
@@ -810,9 +869,21 @@ export default function CarrelloDrawer({
                               <Plus className="w-3.5 h-3.5 text-amber-500" />
                             </button>
                           ))
+                        ) : isSearchingClients ? (
+                          <div className="p-3 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-amber-500" />
+                            <span>Ricerca clienti in corso...</span>
+                          </div>
                         ) : (
                           <div className="p-3 text-center text-xs text-slate-400">
-                            Nessun cliente trovato.
+                            Nessun cliente trovato.{' '}
+                            <button
+                              type="button"
+                              onClick={handleOpenQuickAdd}
+                              className="text-amber-600 font-bold hover:underline"
+                            >
+                              Crea ora
+                            </button>
                           </div>
                         )}
                       </div>
@@ -946,9 +1017,9 @@ export default function CarrelloDrawer({
                     <PackageCheck className="w-3.5 h-3.5 text-amber-500" />
                     Articoli nel Carrello ({items.reduce((acc, it) => acc + (it.quantita || 1), 0)})
                   </h3>
-                  <div className="flex items-center gap-3 text-xs font-bold">
+                  <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
                     <span className="text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/50 px-2.5 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
-                      Totale Carrello: € {totalPrice.toFixed(2)}
+                      Totale Carrello: € {finalTotalPrice.toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -1259,6 +1330,61 @@ export default function CarrelloDrawer({
                     ))}
                   </div>
                 )}
+                {/* Riepilogo & Prezzo Finale Modificabile */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <label
+                        htmlFor="carrello-final-price"
+                        className="text-xs font-bold text-slate-800 dark:text-slate-100 block"
+                      >
+                        Prezzo Finale (€)
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        Somma articoli: € {totalPrice.toFixed(2)}
+                        {isTotalOverridden && ' · Personalizzato'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isTotalOverridden && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setManualTotalPrice(null)}
+                          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-amber-600 dark:hover:text-amber-400 flex items-center gap-1 cursor-pointer min-h-[42px]"
+                          title="Ripristina somma automatica"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Ripristina</span>
+                        </button>
+                      )}
+                      <div className="relative flex-1 sm:w-36">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                          €
+                        </span>
+                        <input
+                          id="carrello-final-price"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          inputMode="decimal"
+                          value={manualTotalPrice !== null ? manualTotalPrice : totalPrice.toFixed(2)}
+                          onChange={(e) => setManualTotalPrice(e.target.value)}
+                          onBlur={() => {
+                            if (
+                              manualTotalPrice !== null &&
+                              (manualTotalPrice.trim() === '' ||
+                                Number.isNaN(Number(manualTotalPrice.replace(',', '.'))))
+                            ) {
+                              setManualTotalPrice(null);
+                            }
+                          }}
+                          className="w-full pl-7 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-extrabold text-emerald-600 dark:text-emerald-400 text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 min-h-[42px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* 5. NOTE GENERALI CARRELLO */}
@@ -1282,11 +1408,18 @@ export default function CarrelloDrawer({
         {/* Footer Checkout DRY con Totali Reattivi */}
         <div className="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 sticky bottom-0 z-20">
           <div className="min-w-0">
-            <div className="text-[10px] uppercase font-bold text-slate-400">
+            <div className="text-[10px] uppercase font-bold text-slate-400 tabular-nums">
               Totale ({items.reduce((acc, it) => acc + (it.quantita || 1), 0)} articoli • ~{totalMinutes} min)
             </div>
-            <div className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
-              € {totalPrice.toFixed(2)}
+            <div className="flex items-baseline gap-1.5 tabular-nums">
+              <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
+                € {finalTotalPrice.toFixed(2)}
+              </span>
+              {isTotalOverridden && (
+                <span className="text-xs text-slate-400 line-through">
+                  € {totalPrice.toFixed(2)}
+                </span>
+              )}
             </div>
           </div>
 
@@ -1315,7 +1448,7 @@ export default function CarrelloDrawer({
                 <>
                   <Check className="w-4 h-4" />
                   <span>
-                    {initialData ? 'Aggiorna Carrello' : `Salva Carrello (€ ${totalPrice.toFixed(2)})`}
+                    {initialData ? 'Aggiorna Carrello' : `Salva Carrello (€ ${finalTotalPrice.toFixed(2)})`}
                   </span>
                 </>
               )}

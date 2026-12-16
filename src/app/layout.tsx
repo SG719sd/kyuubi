@@ -175,7 +175,7 @@ export default async function RootLayout({
           enableSystem={false} /* <--- Opzionale: Ignora il tema di sistema per forzare il default */
           disableTransitionOnChange
         >
-          <Header user={user} userHubs={userHubs} />
+          <Header user={user ? { id: user.id, email: user.email } : null} userHubs={userHubs} />
           <main className="flex-grow">{children}</main>
           <Footer />
         </ThemeProvider>

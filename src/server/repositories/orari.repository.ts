@@ -47,30 +47,44 @@ export class OrariRepository {
     return data;
   }
 
-  static async update(id: number, payload: Partial<OrarioLavoroInput>) {
+  static async update(id: number, payload: Partial<OrarioLavoroInput>, hubId?: string) {
     const supabase = await createClient();
+    const safePayload = { ...payload } as Record<string, unknown>;
+    delete safePayload.id;
+    delete safePayload.id_hub;
+    delete safePayload.created_at;
 
-    const { data, error } = await supabase
+    let query = supabase
       .from('orari_lavoro')
       .update({
-        ...payload,
+        ...safePayload,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', id)
-      .select()
-      .single();
+      .eq('id', id);
+
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
+    }
+
+    const { data, error } = await query.select().single();
 
     if (error) throw new Error(error.message);
     return data;
   }
 
-  static async delete(id: number) {
+  static async delete(id: number, hubId?: string) {
     const supabase = await createClient();
 
-    const { error } = await supabase
+    let query = supabase
       .from('orari_lavoro')
       .delete()
       .eq('id', id);
+
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
+    }
+
+    const { error } = await query;
 
     if (error) throw new Error(error.message);
     return true;

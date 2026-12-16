@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect, useMemo, useTransition } from 'react';
+import { useState, useEffect, useMemo, useTransition, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   CalendarCheck,
@@ -18,14 +19,23 @@ import {
   UtensilsCrossed,
   Package,
   Wrench,
+  History,
+  Loader2,
 } from 'lucide-react';
-import PrenotazioneDrawer from './prenotazione-drawer';
 import AgendaClassica from './agenda-classica';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
-import { cambioStatoPrenotazioneAction } from '@/server/actions/prenotazioni.actions';
+
+const PrenotazioneDrawer = dynamic(() => import('./prenotazione-drawer'), {
+  ssr: false,
+});
+import {
+  cambioStatoPrenotazioneAction,
+  listPrenotazioniAction,
+} from '@/server/actions/prenotazioni.actions';
 
 interface Props {
   prenotazioni: PrenotazioneWithDetails[];
+  initialWindow?: { start: string; end: string };
   professionisti: any[];
   professionistiServizi?: any[];
   clienti: any[];
@@ -39,6 +49,7 @@ interface Props {
 
 export default function PrenotazioniView({
   prenotazioni: initialPrenotazioni,
+  initialWindow,
   professionisti,
   professionistiServizi = [],
   clienti,
@@ -52,11 +63,81 @@ export default function PrenotazioniView({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [prenotazioniList, setPrenotazioniList] = useState(initialPrenotazioni);
+  const [hasLoadedFullHistory, setHasLoadedFullHistory] = useState(!initialWindow);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
-  // Sincronizza se i dati cambiano da SSR o router.refresh()
+  // Sincronizza se i dati cambiano da SSR o router.refresh() preservando eventuale storico extra-finestra già caricato
   useEffect(() => {
-    setPrenotazioniList(initialPrenotazioni);
-  }, [initialPrenotazioni]);
+    if (!hasLoadedFullHistory || !initialWindow) {
+      setPrenotazioniList(initialPrenotazioni);
+      return;
+    }
+    const winStartMs = new Date(initialWindow.start).getTime();
+    const winEndMs = new Date(initialWindow.end).getTime();
+    setPrenotazioniList((prev) => {
+      const incomingIds = new Set(initialPrenotazioni.map((p) => p.id));
+      const preservedOutOfWindow = prev.filter((p) => {
+        if (incomingIds.has(p.id)) return false;
+        if (!p.tms_inizio) return false;
+        const t = new Date(p.tms_inizio).getTime();
+        return t < winStartMs || t > winEndMs;
+      });
+      return [...initialPrenotazioni, ...preservedOutOfWindow];
+    });
+  }, [initialPrenotazioni, hasLoadedFullHistory, initialWindow]);
+
+  const loadFullHistory = useCallback(async () => {
+    if (hasLoadedFullHistory || isLoadingHistory) return;
+    setIsLoadingHistory(true);
+    try {
+      const res = await listPrenotazioniAction(hubId, { limit: 1500 });
+      if (res.success && Array.isArray(res.data)) {
+        setPrenotazioniList(res.data);
+        setHasLoadedFullHistory(true);
+      }
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [hasLoadedFullHistory, isLoadingHistory, hubId]);
+
+  const handleBookingRescheduled = useCallback(
+    (
+      updated: {
+        id: number;
+        tms_inizio: string;
+        tms_fine: string;
+        id_professionista?: number | null;
+      },
+      rollbackSnapshot?: PrenotazioneWithDetails
+    ) => {
+      if (rollbackSnapshot) {
+        setPrenotazioniList((prev) =>
+          prev.map((p) => (p.id === updated.id ? rollbackSnapshot : p))
+        );
+        return;
+      }
+      setPrenotazioniList((prev) =>
+        prev.map((p) => {
+          if (p.id !== updated.id) return p;
+          const nextProf =
+            updated.id_professionista !== undefined
+              ? professionisti.find((pr) => pr.id === updated.id_professionista) || null
+              : p.professionisti;
+          return {
+            ...p,
+            tms_inizio: updated.tms_inizio,
+            tms_fine: updated.tms_fine,
+            id_professionista:
+              updated.id_professionista !== undefined
+                ? updated.id_professionista
+                : p.id_professionista,
+            professionisti: nextProf,
+          };
+        })
+      );
+    },
+    [professionisti]
+  );
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('tutti');
@@ -292,6 +373,9 @@ export default function PrenotazioniView({
           hubId={hubId}
           hubSlug={hubSlug}
           isAdmin={isAdmin}
+          initialWindow={initialWindow}
+          onRequestFullHistory={loadFullHistory}
+          onBookingRescheduled={handleBookingRescheduled}
           onSelectSlot={handleSelectSlotFromAgenda}
           onEditPrenotazione={handleOpenEdit}
         />
@@ -319,7 +403,12 @@ export default function PrenotazioniView({
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setDateQuickFilter(tab)}
+                  onClick={() => {
+                    setDateQuickFilter(tab);
+                    if (tab === 'passati' && !hasLoadedFullHistory) {
+                      void loadFullHistory();
+                    }
+                  }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-colors cursor-pointer ${
                     dateQuickFilter === tab
                       ? 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 border border-indigo-200 dark:border-indigo-800'
@@ -329,6 +418,22 @@ export default function PrenotazioniView({
                   {tab === 'tutte' ? 'Tutte le date' : tab}
                 </button>
               ))}
+              {!hasLoadedFullHistory && (
+                <button
+                  type="button"
+                  onClick={() => void loadFullHistory()}
+                  disabled={isLoadingHistory}
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-600 dark:text-slate-300 hover:text-indigo-600 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  title="Di default vengono caricati gli ultimi 30 giorni e i prossimi 90 giorni"
+                >
+                  {isLoadingHistory ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <History className="w-3 h-3" />
+                  )}
+                  <span>{isLoadingHistory ? 'Caricamento...' : 'Carica storico completo'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -409,6 +514,8 @@ export default function PrenotazioniView({
               const dishItems = p.items?.filter((i) => i.tipo === 'piatto') || [];
               const productItems = p.items?.filter((i) => i.tipo === 'prodotto') || [];
               const itemsTotal = p.items?.reduce((sum, it) => sum + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+              const finalTotal = p.totale !== null && p.totale !== undefined ? Number(p.totale) : itemsTotal;
+              const isPriceOverridden = itemsTotal > 0 && Math.abs(finalTotal - itemsTotal) > 0.005;
 
               return (
                 <div
@@ -482,9 +589,14 @@ export default function PrenotazioniView({
                           </span>
                         )}
 
-                        {itemsTotal > 0 && (
-                          <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800">
-                            € {itemsTotal.toFixed(2)}
+                        {(finalTotal > 0 || isPriceOverridden) && (
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 px-2 py-0.5 rounded-md border border-emerald-200 dark:border-emerald-800 tabular-nums">
+                            <span>€ {finalTotal.toFixed(2)}</span>
+                            {isPriceOverridden && (
+                              <span className="text-[10px] text-slate-400 line-through font-normal">
+                                € {itemsTotal.toFixed(2)}
+                              </span>
+                            )}
                           </span>
                         )}
                       </div>
@@ -591,6 +703,9 @@ export default function PrenotazioniView({
                       const serviceItems = item.items?.filter((i) => i.tipo === 'servizio' || !i.tipo) || [];
                       const dishItems = item.items?.filter((i) => i.tipo === 'piatto') || [];
                       const productItems = item.items?.filter((i) => i.tipo === 'prodotto') || [];
+                      const itemsTotal = item.items?.reduce((sum, it) => sum + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const finalTotal = item.totale !== null && item.totale !== undefined ? Number(item.totale) : itemsTotal;
+                      const isPriceOverridden = itemsTotal > 0 && Math.abs(finalTotal - itemsTotal) > 0.005;
 
                       return (
                         <div
@@ -629,11 +744,20 @@ export default function PrenotazioniView({
                             )}
                           </div>
 
-                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                            <span>{item.rubrica ? `${item.rubrica.nome} ${item.rubrica.cognome || ''}` : 'Anonimo'}</span>
-                            <span className="font-semibold text-slate-600 dark:text-slate-300">
-                              {item.items && item.items.length > 0 ? `${item.items.length} ${item.items.length === 1 ? 'voce' : 'voci'}` : ''}
-                            </span>
+                          <div className="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 gap-2">
+                            <span className="truncate">{item.rubrica ? `${item.rubrica.nome} ${item.rubrica.cognome || ''}` : 'Anonimo'}</span>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {item.items && item.items.length > 0 && (
+                                <span className="font-semibold text-slate-600 dark:text-slate-300">
+                                  {item.items.length} {item.items.length === 1 ? 'voce' : 'voci'}
+                                </span>
+                              )}
+                              {(finalTotal > 0 || isPriceOverridden) && (
+                                <span className="font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums">
+                                  € {finalTotal.toFixed(2)}
+                                </span>
+                              )}
+                            </div>
                           </div>
 
                           {item.professionisti && (
@@ -653,25 +777,27 @@ export default function PrenotazioniView({
       )}
 
       {/* Drawer Prenotazione con supporto slot iniziali e servizi per professionista */}
-      <PrenotazioneDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        isAdmin={isAdmin}
-        initialData={selectedPrenotazione}
-        initialDate={initialSlot.date}
-        initialTime={initialSlot.time}
-        initialStaffId={initialSlot.staffId}
-        initialSenzaOrario={initialSlot.senzaOrario}
-        initialItemType={initialSlot.itemType}
-        professionisti={professionisti}
-        professionistiServizi={professionistiServizi}
-        clienti={clienti}
-        servizi={servizi}
-        prodotti={prodotti}
-        piatti={piatti}
-      />
+      {isDrawerOpen && (
+        <PrenotazioneDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          isAdmin={isAdmin}
+          initialData={selectedPrenotazione}
+          initialDate={initialSlot.date}
+          initialTime={initialSlot.time}
+          initialStaffId={initialSlot.staffId}
+          initialSenzaOrario={initialSlot.senzaOrario}
+          initialItemType={initialSlot.itemType}
+          professionisti={professionisti}
+          professionistiServizi={professionistiServizi}
+          clienti={clienti}
+          servizi={servizi}
+          prodotti={prodotti}
+          piatti={piatti}
+        />
+      )}
 
     </div>
   );

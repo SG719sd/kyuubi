@@ -22,6 +22,8 @@ import {
   ChefHat,
   ShoppingBag,
   Wrench,
+  RotateCcw,
+  Loader2,
 } from 'lucide-react';
 
 import {
@@ -30,6 +32,8 @@ import {
 } from '@/server/actions/prenotazioni.actions';
 import { createRubricaAction } from '@/server/actions/rubrica.actions';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
+import ClientBookingsHistory from '@/components/views/dashboard/client-bookings-history';
+import { useRubricaSearch } from '@/components/views/dashboard/use-rubrica-search';
 
 interface Props {
   isOpen: boolean;
@@ -89,10 +93,20 @@ export default function ComandaDrawer({
   const [note, setNote] = useState('');
   const [stato, setStato] = useState<'pending' | 'confermata' | 'completata' | 'cancellata'>('pending');
 
-  // Clienti list locale sincronizzata
-  const [clientiList, setClientiList] = useState<any[]>(clienti);
+  // Ricerca clienti asincrona sincronizzata con cache locale e DB
   const [clientSearchQuery, setClientSearchQuery] = useState('');
   const [isClientSearchOpen, setIsClientSearchOpen] = useState(false);
+  const {
+    clientiList,
+    filteredClienti,
+    isSearchingClients,
+    addClientToCache,
+  } = useRubricaSearch({
+    hubId,
+    initialClients: clienti,
+    searchQuery: clientSearchQuery,
+    isSearchOpen: isClientSearchOpen,
+  });
   const [showQuickAddClient, setShowQuickAddClient] = useState(false);
   const [quickClientSuccessMsg, setQuickClientSuccessMsg] = useState<string | null>(null);
   const [removedClient, setRemovedClient] = useState<any | null>(null);
@@ -112,14 +126,10 @@ export default function ComandaDrawer({
 
   // Selected items list
   const [items, setItems] = useState<ItemLine[]>([]);
+  const [manualTotalPrice, setManualTotalPrice] = useState<string | null>(null);
 
   // Search query in catalogue
   const [itemSearchQuery, setItemSearchQuery] = useState('');
-
-  // Sincronizza clientiList se cambiano le props
-  useEffect(() => {
-    setClientiList(clienti);
-  }, [clienti]);
 
   // Initialize form
   useEffect(() => {
@@ -177,8 +187,26 @@ export default function ComandaDrawer({
           };
         });
         setItems(mappedItems);
+        const mappedSum = mappedItems.reduce(
+          (acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1),
+          0
+        );
+        if (
+          initialData.totale !== null &&
+          initialData.totale !== undefined &&
+          Math.abs(Number(initialData.totale) - mappedSum) > 0.005
+        ) {
+          setManualTotalPrice(Number(initialData.totale).toFixed(2));
+        } else {
+          setManualTotalPrice(null);
+        }
       } else {
         setItems([]);
+        setManualTotalPrice(
+          initialData.totale !== null && initialData.totale !== undefined && Number(initialData.totale) > 0
+            ? Number(initialData.totale).toFixed(2)
+            : null
+        );
       }
     } else {
       // Create new comanda
@@ -196,6 +224,7 @@ export default function ComandaDrawer({
       setDateStr(initialDate || new Date().toISOString().slice(0, 10));
       setTimeStr(initialTime || '12:30');
       setItems([]);
+      setManualTotalPrice(null);
       setCatalogTab('piatto');
     }
 
@@ -242,18 +271,6 @@ export default function ComandaDrawer({
       setTitolo(`Tavolo ${clientToRestore.nome}`);
     }
   };
-
-  // Ricerca live clienti in rubrica
-  const filteredClienti = useMemo(() => {
-    const q = clientSearchQuery.trim().toLowerCase();
-    if (!q) return clientiList.slice(0, 8);
-    return clientiList.filter((c) => {
-      const full = `${c.nome || ''} ${c.cognome || ''}`.toLowerCase();
-      const tel = (c.telefono || '').toLowerCase();
-      const email = (c.email || '').toLowerCase();
-      return full.includes(q) || tel.includes(q) || email.includes(q);
-    });
-  }, [clientiList, clientSearchQuery]);
 
   // Apri pannello rapido "Aggiungi in Rubrica"
   const handleOpenQuickAdd = () => {
@@ -306,7 +323,7 @@ export default function ComandaDrawer({
 
       if (res.success && res.data) {
         const newClient = res.data;
-        setClientiList((prev) => [newClient, ...prev]);
+        addClientToCache(newClient);
         setSelectedClienteId(newClient.id);
         setRemovedClient(null);
         if (!titolo.trim()) {
@@ -431,10 +448,20 @@ export default function ComandaDrawer({
     return items.reduce((acc, it) => acc + (it.tempo_minuti || 0) * (it.quantita || 1), 0);
   }, [items]);
 
-  // Totale complessivo prezzo
+  // Totale complessivo prezzo (somma catalogo)
   const totalPrice = useMemo(() => {
     return items.reduce((acc, it) => acc + (it.prezzo || 0) * (it.quantita || 1), 0);
   }, [items]);
+
+  const finalTotalPrice = useMemo(() => {
+    if (manualTotalPrice === null) return totalPrice;
+    const parsed = Number(manualTotalPrice.replace(',', '.'));
+    if (!Number.isFinite(parsed) || parsed < 0) return totalPrice;
+    return parsed;
+  }, [manualTotalPrice, totalPrice]);
+
+  const isTotalOverridden =
+    manualTotalPrice !== null && Math.abs(finalTotalPrice - totalPrice) > 0.005;
 
   // Orario stimato fine / uscita comanda
   const calculatedEndTime = useMemo(() => {
@@ -501,6 +528,7 @@ export default function ComandaDrawer({
       agenda: true,
       ordini: true,
       tms_inizio: startISO,
+      totale: Number(finalTotalPrice.toFixed(2)),
       items: items.map((it) => ({
         id_item: it.id_item,
         tipo: it.tipo || 'piatto',
@@ -661,51 +689,63 @@ export default function ComandaDrawer({
 
                 {/* Cliente Selezionato Badge */}
                 {currentClient ? (
-                  <div className="p-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                          {currentClient.nome} {currentClient.cognome || ''}
-                        </span>
-                      </div>
-                      {currentClient.telefono && (
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
-                          <span>{currentClient.telefono}</span>
-                          <a
-                            href={`tel:${currentClient.telefono}`}
-                            className="text-rose-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <Phone className="w-3 h-3" />
-                          </a>
-                          <a
-                            href={getWhatsAppLink()}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-emerald-600 hover:underline flex items-center gap-0.5"
-                          >
-                            <MessageCircle className="w-3 h-3" />
-                          </a>
+                  <div className="space-y-2.5">
+                    <div className="p-3 bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/60 rounded-xl flex items-center justify-between gap-2 shadow-2xs">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {currentClient.nome} {currentClient.cognome || ''}
+                          </span>
                         </div>
-                      )}
+                        {currentClient.telefono && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-2 mt-0.5">
+                            <span>{currentClient.telefono}</span>
+                            <a
+                              href={`tel:${currentClient.telefono}`}
+                              className="text-rose-600 hover:underline flex items-center gap-0.5"
+                            >
+                              <Phone className="w-3 h-3" />
+                            </a>
+                            <a
+                              href={getWhatsAppLink()}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-emerald-600 hover:underline flex items-center gap-0.5"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                            </a>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={handleStartChangeClient}
+                          className="px-2.5 py-1.5 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer transition-colors min-h-[36px]"
+                        >
+                          Cambia
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemoveClient}
+                          className="p-1.5 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer transition-colors min-w-[36px] min-h-[36px] flex items-center justify-center"
+                          title="Rimuovi cliente"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={handleStartChangeClient}
-                        className="px-2 py-1 text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 rounded-lg cursor-pointer transition-colors"
-                      >
-                        Cambia
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleRemoveClient}
-                        className="p-1 text-slate-400 hover:text-rose-500 rounded-lg cursor-pointer transition-colors"
-                        title="Rimuovi cliente"
-                      >
-                        <X className="w-4 h-4" />
-                      </button>
-                    </div>
+                    <ClientBookingsHistory
+                      hubId={hubId}
+                      rubricaId={currentClient.id}
+                      userId={currentClient.id_user}
+                      variant="compact"
+                      excludeBookingId={initialData?.id}
+                      accentColor="rose"
+                      defaultExpanded={true}
+                    />
                   </div>
                 ) : showQuickAddClient ? (
                   /* Form Rapido Aggiunta Cliente */
@@ -782,7 +822,11 @@ export default function ComandaDrawer({
                   /* Campo di Ricerca o Selezione */
                   <div className="relative">
                     <div className="relative">
-                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                      {isSearchingClients ? (
+                        <Loader2 className="w-3.5 h-3.5 text-rose-500 animate-spin absolute left-3 top-2.5 pointer-events-none" />
+                      ) : (
+                        <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-2.5 pointer-events-none" />
+                      )}
                       <input
                         type="text"
                         placeholder="Cerca cliente in rubrica (opzionale per comande banco/sala)..."
@@ -797,7 +841,10 @@ export default function ComandaDrawer({
                       {clientSearchQuery && (
                         <button
                           type="button"
-                          onClick={() => setClientSearchQuery('')}
+                          onClick={() => {
+                          setClientSearchQuery('');
+                          setIsClientSearchOpen(false);
+                        }}
                           className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-600"
                         >
                           <X className="w-3 h-3" />
@@ -813,7 +860,9 @@ export default function ComandaDrawer({
                               key={c.id}
                               type="button"
                               onClick={() => {
+                                addClientToCache(c);
                                 setSelectedClienteId(c.id);
+                                setRemovedClient(null);
                                 setIsClientSearchOpen(false);
                                 setClientSearchQuery('');
                                 if (!titolo.trim()) {
@@ -832,6 +881,11 @@ export default function ComandaDrawer({
                               )}
                             </button>
                           ))
+                        ) : isSearchingClients ? (
+                          <div className="p-2.5 text-center text-xs text-slate-400 flex items-center justify-center gap-2">
+                            <Loader2 className="w-3.5 h-3.5 animate-spin text-rose-500" />
+                            <span>Ricerca clienti in corso...</span>
+                          </div>
                         ) : (
                           <div className="p-2 text-center text-xs text-slate-400">
                             Nessun cliente trovato.{' '}
@@ -975,9 +1029,9 @@ export default function ComandaDrawer({
                     <ChefHat className="w-3.5 h-3.5 text-rose-500" />
                     Portate Comanda ({items.reduce((acc, it) => acc + (it.quantita || 1), 0)})
                   </h3>
-                  <div className="flex items-center gap-3 text-xs font-bold">
+                  <div className="flex items-center gap-3 text-xs font-bold tabular-nums">
                     <span className="text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/50 px-2.5 py-0.5 rounded-lg border border-rose-200 dark:border-rose-800">
-                      Totale Comanda: € {totalPrice.toFixed(2)}
+                      Totale Comanda: € {finalTotalPrice.toFixed(2)}
                     </span>
                   </div>
                 </div>
@@ -1279,6 +1333,61 @@ export default function ComandaDrawer({
                     ))}
                   </div>
                 )}
+                {/* Riepilogo & Prezzo Finale Modificabile */}
+                <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="space-y-0.5">
+                      <label
+                        htmlFor="comanda-final-price"
+                        className="text-xs font-bold text-slate-800 dark:text-slate-100 block"
+                      >
+                        Prezzo Finale (€)
+                      </label>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums">
+                        Somma portate: € {totalPrice.toFixed(2)}
+                        {isTotalOverridden && ' · Personalizzato'}
+                      </p>
+                    </div>
+
+                    <div className="flex items-center gap-2">
+                      {isTotalOverridden && isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => setManualTotalPrice(null)}
+                          className="px-2.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-[11px] font-bold text-slate-600 dark:text-slate-300 hover:text-rose-600 dark:hover:text-rose-400 flex items-center gap-1 cursor-pointer min-h-[42px]"
+                          title="Ripristina somma automatica"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Ripristina</span>
+                        </button>
+                      )}
+                      <div className="relative flex-1 sm:w-36">
+                        <span className="absolute left-3 top-1/2 -translate-y-1/2 text-xs font-bold text-slate-400 pointer-events-none">
+                          €
+                        </span>
+                        <input
+                          id="comanda-final-price"
+                          type="number"
+                          step="0.01"
+                          min="0"
+                          inputMode="decimal"
+                          value={manualTotalPrice !== null ? manualTotalPrice : totalPrice.toFixed(2)}
+                          onChange={(e) => setManualTotalPrice(e.target.value)}
+                          onBlur={() => {
+                            if (
+                              manualTotalPrice !== null &&
+                              (manualTotalPrice.trim() === '' ||
+                                Number.isNaN(Number(manualTotalPrice.replace(',', '.'))))
+                            ) {
+                              setManualTotalPrice(null);
+                            }
+                          }}
+                          className="w-full pl-7 pr-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm font-extrabold text-emerald-600 dark:text-emerald-400 text-right tabular-nums focus:outline-none focus:ring-2 focus:ring-rose-500/20 focus:border-rose-500 min-h-[42px]"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
               </div>
 
               {/* 5. NOTE AGGIUNTIVE COMANDA */}

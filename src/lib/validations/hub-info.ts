@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSafeHttpUrlSchema } from './url';
 
 export const updateHubGeneralSchema = z.object({
   nome: z.string().min(2, 'Il nome deve avere almeno 2 caratteri').max(150),
@@ -10,7 +11,7 @@ export const updateHubGeneralSchema = z.object({
   citta: z.string().max(100).nullable().optional(),
   cap: z.string().max(10).nullable().optional(),
   provincia: z.string().max(10).nullable().optional(),
-  sito_web: z.string().url('URL non valido').max(255).or(z.literal('')).nullable().optional(),
+  sito_web: optionalSafeHttpUrlSchema(255, 'URL sito web non valido (usa http:// o https://)'),
   descrizione: z.string().max(1000).nullable().optional(),
   orari_apertura: z.string().max(1000).nullable().optional(),
 });
@@ -35,6 +36,23 @@ export const updateHubStyleSettingsSchema = z.object({
   type: z.string().optional(),
   palette: z.string().min(1, 'Seleziona una palette').default('emerald'),
 });
+
+export const createHubWizardSchema = updateHubGeneralSchema
+  .omit({ orari_apertura: true })
+  .merge(updateHubBillingSchema)
+  .extend({
+    style: z.string().max(50).optional(),
+    type: z.string().max(50).optional(),
+    palette: z.string().max(50).optional(),
+    has_products: z.boolean().optional(),
+    has_dishes: z.boolean().optional(),
+    has_services: z.boolean().optional(),
+    has_booking: z.boolean().optional(),
+    is_visible: z.boolean().optional(),
+    logo_url: z.string().max(4_500_000).nullable().optional(),
+    accettaTermini: z.boolean().refine((v) => v === true, 'Devi accettare i Termini di Servizio'),
+    accettaPrivacy: z.boolean().refine((v) => v === true, 'Devi accettare la Privacy Policy'),
+  });
 
 export type UpdateHubGeneralInput = z.infer<typeof updateHubGeneralSchema>;
 export type UpdateHubBillingInput = z.infer<typeof updateHubBillingSchema>;

@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useMemo, useTransition, useCallback } from 'react';
+import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
   UtensilsCrossed,
@@ -16,14 +17,23 @@ import {
   CalendarRange,
   Lock,
   ChefHat,
+  History,
+  Loader2,
 } from 'lucide-react';
-import ComandaDrawer from './comanda-drawer';
 import AgendaComande from './agenda-comande';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
-import { cambioStatoPrenotazioneAction } from '@/server/actions/prenotazioni.actions';
+
+const ComandaDrawer = dynamic(() => import('./comanda-drawer'), {
+  ssr: false,
+});
+import {
+  cambioStatoPrenotazioneAction,
+  listPrenotazioniAction,
+} from '@/server/actions/prenotazioni.actions';
 
 interface Props {
   prenotazioni: PrenotazioneWithDetails[];
+  initialWindow?: { start: string; end: string };
   professionisti: any[];
   professionistiServizi?: any[];
   clienti: any[];
@@ -37,6 +47,7 @@ interface Props {
 
 export default function ComandeView({
   prenotazioni: initialPrenotazioni,
+  initialWindow,
   professionisti,
   professionistiServizi = [],
   clienti,
@@ -50,10 +61,80 @@ export default function ComandeView({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [comandeList, setComandeList] = useState(initialPrenotazioni);
+  const [hasLoadedFullHistory, setHasLoadedFullHistory] = useState(!initialWindow);
+  const [isLoadingHistory, setIsLoadingHistory] = useState(false);
 
   useEffect(() => {
-    setComandeList(initialPrenotazioni);
-  }, [initialPrenotazioni]);
+    if (!hasLoadedFullHistory || !initialWindow) {
+      setComandeList(initialPrenotazioni);
+      return;
+    }
+    const winStartMs = new Date(initialWindow.start).getTime();
+    const winEndMs = new Date(initialWindow.end).getTime();
+    setComandeList((prev) => {
+      const incomingIds = new Set(initialPrenotazioni.map((p) => p.id));
+      const preservedOutOfWindow = prev.filter((p) => {
+        if (incomingIds.has(p.id)) return false;
+        if (!p.tms_inizio) return false;
+        const t = new Date(p.tms_inizio).getTime();
+        return t < winStartMs || t > winEndMs;
+      });
+      return [...initialPrenotazioni, ...preservedOutOfWindow];
+    });
+  }, [initialPrenotazioni, hasLoadedFullHistory, initialWindow]);
+
+  const loadFullHistory = useCallback(async () => {
+    if (hasLoadedFullHistory || isLoadingHistory) return;
+    setIsLoadingHistory(true);
+    try {
+      const res = await listPrenotazioniAction(hubId, { limit: 1500 });
+      if (res.success && Array.isArray(res.data)) {
+        setComandeList(res.data);
+        setHasLoadedFullHistory(true);
+      }
+    } finally {
+      setIsLoadingHistory(false);
+    }
+  }, [hasLoadedFullHistory, isLoadingHistory, hubId]);
+
+  const handleBookingRescheduled = useCallback(
+    (
+      updated: {
+        id: number;
+        tms_inizio: string;
+        tms_fine: string;
+        id_professionista?: number | null;
+      },
+      rollbackSnapshot?: PrenotazioneWithDetails
+    ) => {
+      if (rollbackSnapshot) {
+        setComandeList((prev) =>
+          prev.map((p) => (p.id === updated.id ? rollbackSnapshot : p))
+        );
+        return;
+      }
+      setComandeList((prev) =>
+        prev.map((p) => {
+          if (p.id !== updated.id) return p;
+          const nextProf =
+            updated.id_professionista !== undefined
+              ? professionisti.find((pr) => pr.id === updated.id_professionista) || null
+              : p.professionisti;
+          return {
+            ...p,
+            tms_inizio: updated.tms_inizio,
+            tms_fine: updated.tms_fine,
+            id_professionista:
+              updated.id_professionista !== undefined
+                ? updated.id_professionista
+                : p.id_professionista,
+            professionisti: nextProf,
+          };
+        })
+      );
+    },
+    [professionisti]
+  );
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<string>('tutti');
@@ -100,11 +181,19 @@ export default function ComandeView({
     }
   };
 
+  const piattiMap = useMemo(() => {
+    const map = new Map<number, string>();
+    piatti?.forEach((p) => {
+      if (p?.id != null) map.set(p.id, p.titolo);
+    });
+    return map;
+  }, [piatti]);
+
   const getDishTitle = useCallback(
     (idItem: number) => {
-      return piatti?.find((p) => p.id === idItem)?.titolo || `Piatto #${idItem}`;
+      return piattiMap.get(idItem) || `Piatto #${idItem}`;
     },
-    [piatti]
+    [piattiMap]
   );
 
   const handleQuickStatusChange = (id: number, nextStato: string) => {
@@ -273,6 +362,9 @@ export default function ComandeView({
           hubId={hubId}
           hubSlug={hubSlug}
           isAdmin={isAdmin}
+          initialWindow={initialWindow}
+          onRequestFullHistory={loadFullHistory}
+          onBookingRescheduled={handleBookingRescheduled}
           onSelectSlot={(slot) => {
             setSelectedComanda(null);
             setInitialSlot({
@@ -308,7 +400,12 @@ export default function ComandeView({
                 <button
                   key={tab}
                   type="button"
-                  onClick={() => setDateQuickFilter(tab)}
+                  onClick={() => {
+                    setDateQuickFilter(tab);
+                    if (tab === 'passati' && !hasLoadedFullHistory) {
+                      void loadFullHistory();
+                    }
+                  }}
                   className={`px-3 py-1.5 rounded-xl text-xs font-semibold capitalize transition-colors cursor-pointer ${
                     dateQuickFilter === tab
                       ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800'
@@ -318,6 +415,22 @@ export default function ComandeView({
                   {tab === 'tutte' ? 'Tutte le date' : tab}
                 </button>
               ))}
+              {!hasLoadedFullHistory && (
+                <button
+                  type="button"
+                  onClick={() => void loadFullHistory()}
+                  disabled={isLoadingHistory}
+                  className="px-2.5 py-1.5 rounded-xl text-[11px] font-bold bg-slate-100 dark:bg-slate-800 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-slate-600 dark:text-slate-300 hover:text-rose-600 transition-colors flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                  title="Di default vengono caricati gli ultimi 30 giorni e i prossimi 90 giorni"
+                >
+                  {isLoadingHistory ? (
+                    <Loader2 className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <History className="w-3 h-3" />
+                  )}
+                  <span>{isLoadingHistory ? 'Caricamento...' : 'Carica storico completo'}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -380,7 +493,9 @@ export default function ComandeView({
                 : '--:--';
 
               const dishItems = comanda.items?.filter((i) => i.tipo === 'piatto') || [];
-              const totalPrice = comanda.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+              const itemsTotal = comanda.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+              const totalPrice = comanda.totale !== null && comanda.totale !== undefined ? Number(comanda.totale) : itemsTotal;
+              const isPriceOverridden = itemsTotal > 0 && Math.abs(totalPrice - itemsTotal) > 0.005;
 
               return (
                 <div
@@ -466,8 +581,13 @@ export default function ComandeView({
                         <span>{formattedDate}</span>
                         <span className="text-rose-600 dark:text-rose-400 ml-0.5">{formattedTime}</span>
                       </div>
-                      <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
-                        € {totalPrice.toFixed(2)}
+                      <div className="flex items-center md:justify-end gap-1.5 text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5 tabular-nums">
+                        {isPriceOverridden && (
+                          <span className="text-xs font-medium text-slate-400 line-through">
+                            € {itemsTotal.toFixed(2)}
+                          </span>
+                        )}
+                        <span>€ {totalPrice.toFixed(2)}</span>
                       </div>
                     </div>
 
@@ -554,7 +674,9 @@ export default function ComandeView({
                         ? sDate.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
                         : '--:--';
                       const dishItems = item.items?.filter((i) => i.tipo === 'piatto') || [];
-                      const tot = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const itemsTotal = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const tot = item.totale !== null && item.totale !== undefined ? Number(item.totale) : itemsTotal;
+                      const isPriceOverridden = itemsTotal > 0 && Math.abs(tot - itemsTotal) > 0.005;
 
                       return (
                         <div
@@ -583,8 +705,13 @@ export default function ComandeView({
                             <span className="text-slate-500">
                               {item.rubrica ? `${item.rubrica.nome} ${item.rubrica.cognome || ''}` : 'Sala'}
                             </span>
-                            <span className="font-extrabold text-emerald-600 dark:text-emerald-400">
-                              € {tot.toFixed(2)}
+                            <span className="font-extrabold text-emerald-600 dark:text-emerald-400 tabular-nums flex items-center gap-1.5">
+                              {isPriceOverridden && (
+                                <span className="text-[10px] font-normal text-slate-400 line-through">
+                                  € {itemsTotal.toFixed(2)}
+                                </span>
+                              )}
+                              <span>€ {tot.toFixed(2)}</span>
                             </span>
                           </div>
                         </div>
@@ -599,23 +726,25 @@ export default function ComandeView({
       )}
 
       {/* Drawer dedicato per creazione / modifica comanda */}
-      <ComandaDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        isAdmin={isAdmin}
-        initialData={selectedComanda}
-        initialDate={initialSlot.date}
-        initialTime={initialSlot.time}
-        initialStaffId={initialSlot.staffId}
-        professionisti={professionisti}
-        professionistiServizi={professionistiServizi}
-        clienti={clienti}
-        servizi={servizi}
-        prodotti={prodotti}
-        piatti={piatti}
-      />
+      {isDrawerOpen && (
+        <ComandaDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          isAdmin={isAdmin}
+          initialData={selectedComanda}
+          initialDate={initialSlot.date}
+          initialTime={initialSlot.time}
+          initialStaffId={initialSlot.staffId}
+          professionisti={professionisti}
+          professionistiServizi={professionistiServizi}
+          clienti={clienti}
+          servizi={servizi}
+          prodotti={prodotti}
+          piatti={piatti}
+        />
+      )}
     </div>
   );
 }

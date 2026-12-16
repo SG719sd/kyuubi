@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
+import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createHubWizardAction } from '@/server/actions/hub.actions';
 import { CreateHubWizardDTO } from '@/types';
@@ -221,7 +222,14 @@ export function WizardClient() {
                 <div className="relative w-20 h-20 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 dark:border-slate-700">
                   {formData.logo_url ? (
                     <>
-                      <img src={formData.logo_url} alt="Logo Hub" className="w-full h-full object-cover" />
+                      <Image
+                        src={formData.logo_url}
+                        alt="Logo Hub"
+                        fill
+                        sizes="80px"
+                        unoptimized
+                        className="object-cover"
+                      />
                       <button
                         type="button"
                         onClick={() => updateField('logo_url', '')}
@@ -528,11 +536,16 @@ export function WizardClient() {
               {/* BRAND & LOGO */}
               <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center gap-4">
                 {formData.logo_url ? (
-                  <img
-                    src={formData.logo_url}
-                    alt="Logo"
-                    className="w-14 h-14 rounded-2xl object-cover border border-slate-200 dark:border-slate-800 shrink-0 shadow-sm"
-                  />
+                  <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shrink-0 shadow-sm">
+                    <Image
+                      src={formData.logo_url}
+                      alt="Logo"
+                      fill
+                      sizes="56px"
+                      unoptimized
+                      className="object-cover"
+                    />
+                  </div>
                 ) : (
                   <div className="w-14 h-14 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center shrink-0 text-slate-400 font-bold text-xs">
                     NO LOGO

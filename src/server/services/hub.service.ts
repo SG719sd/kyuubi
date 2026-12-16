@@ -30,4 +30,9 @@ export class HubService {
   static getHubWithProfessionista = cache(async (slug: string, userId: string) => {
     return await HubRepository.findBySlugWithProfessionista(slug, userId);
   });
+
+  // --- PROIEZIONE LEGGERA PANORAMICA HUB ---
+  static getHubOverviewById = cache(async (hubId: string) => {
+    return await HubRepository.findOverviewById(hubId);
+  });
 }

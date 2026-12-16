@@ -1,10 +1,22 @@
 'server-only';
 'use server';
 
+import { z } from 'zod';
 import { createClient } from '@/utils/supabase/server';
 import { UserService } from '../services/user.service';
 import { revalidatePath } from 'next/cache';
 import { redirect } from 'next/navigation';
+
+const updateProfileSchema = z.object({
+  nome: z.string().trim().min(1, 'Il nome è obbligatorio').max(100, 'Il nome non può superare 100 caratteri'),
+  cognome: z.string().trim().min(1, 'Il cognome è obbligatorio').max(100, 'Il cognome non può superare 100 caratteri'),
+  telefono: z
+    .string()
+    .trim()
+    .max(30, 'Il numero di telefono non può superare 30 caratteri')
+    .nullable()
+    .transform((val) => (val && val.length > 0 ? val : null)),
+});
 
 /**
  * Action per aggiornare Nome, Cognome e Telefono
@@ -18,18 +30,21 @@ export async function updateProfileAction(formData: FormData) {
       return { error: 'Sessione non valida o utente non autenticato.' };
     }
 
-    const nome = formData.get('nome') as string;
-    const cognome = formData.get('cognome') as string;
-    const telefono = (formData.get('telefono') as string) || null;
+    const rawTelefono = formData.get('telefono');
+    const parsed = updateProfileSchema.safeParse({
+      nome: String(formData.get('nome') || ''),
+      cognome: String(formData.get('cognome') || ''),
+      telefono: typeof rawTelefono === 'string' ? rawTelefono : null,
+    });
 
-    if (!nome || !cognome) {
-      return { error: 'Nome e Cognome sono campi obbligatori.' };
+    if (!parsed.success) {
+      return { error: parsed.error.issues[0]?.message || 'Dati profilo non validi.' };
     }
 
     await UserService.updateUserProfile(user.id, {
-      nome,
-      cognome,
-      telefono,
+      nome: parsed.data.nome,
+      cognome: parsed.data.cognome,
+      telefono: parsed.data.telefono,
     });
 
     revalidatePath('/dashboard/profilo');

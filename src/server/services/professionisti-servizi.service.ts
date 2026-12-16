@@ -6,6 +6,10 @@ export class ProfessionistiServiziService {
     return await ProfessionistiServiziRepository.getByHubId(hubId);
   }
 
+  static async listCompactByHub(hubId: string) {
+    return await ProfessionistiServiziRepository.getCompactByHubId(hubId);
+  }
+
   static async listByProfessionista(hubId: string, idProfessionista: number) {
     return await ProfessionistiServiziRepository.getByProfId(hubId, idProfessionista);
   }
@@ -15,7 +19,7 @@ export class ProfessionistiServiziService {
     return await ProfessionistiServiziRepository.upsert(validated);
   }
 
-  static async removePersonalizzazione(id: number) {
-    return await ProfessionistiServiziRepository.delete(id);
+  static async removePersonalizzazione(id: number, hubId?: string) {
+    return await ProfessionistiServiziRepository.delete(id, hubId);
   }
 }

@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,7 +18,7 @@ import {
   Lock,
 } from 'lucide-react';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
-import { upsertPrenotazioneAction } from '@/server/actions/prenotazioni.actions';
+import { reschedulePrenotazioneAction } from '@/server/actions/prenotazioni.actions';
 
 interface Props {
   prenotazioni: PrenotazioneWithDetails[];
@@ -31,6 +30,17 @@ interface Props {
   hubId: string;
   hubSlug: string;
   isAdmin?: boolean;
+  initialWindow?: { start: string; end: string };
+  onRequestFullHistory?: () => void;
+  onBookingRescheduled?: (
+    updated: {
+      id: number;
+      tms_inizio: string;
+      tms_fine: string;
+      id_professionista?: number | null;
+    },
+    rollbackSnapshot?: PrenotazioneWithDetails
+  ) => void;
   onSelectSlot: (slot: {
     date: string;
     time?: string;
@@ -304,10 +314,12 @@ export default function AgendaClassica({
   hubId,
   hubSlug,
   isAdmin = true,
+  initialWindow,
+  onRequestFullHistory,
+  onBookingRescheduled,
   onSelectSlot,
   onEditPrenotazione,
 }: Props) {
-  const router = useRouter();
   const [, startTransition] = useTransition();
 
   // Tipo di vista: Giornaliera o Settimanale
@@ -338,6 +350,31 @@ export default function AgendaClassica({
     }, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  // Carica lo storico completo su richiesta se l'utente naviga fuori dalla finestra operativa iniziale (-30 / +90gg)
+  useEffect(() => {
+    if (!initialWindow || !onRequestFullHistory) return;
+    const winStart = new Date(initialWindow.start).getTime();
+    const winEnd = new Date(initialWindow.end).getTime();
+
+    if (subView === 'settimana') {
+      const mon = getMonday(currentDate);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      sun.setHours(23, 59, 59, 999);
+      if (mon.getTime() < winStart || sun.getTime() > winEnd) {
+        onRequestFullHistory();
+      }
+    } else {
+      const dayStart = new Date(currentDate);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(currentDate);
+      dayEnd.setHours(23, 59, 59, 999);
+      if (dayStart.getTime() < winStart || dayEnd.getTime() > winEnd) {
+        onRequestFullHistory();
+      }
+    }
+  }, [currentDate, subView, initialWindow, onRequestFullHistory]);
 
   const todayStr = useMemo(() => getBookingLocalDate(new Date()), []);
 
@@ -463,49 +500,65 @@ export default function AgendaClassica({
 
     if (!draggedBooking) return;
 
-    const bookingId = draggedBooking.id;
+    const snapshot = draggedBooking;
+    const bookingId = snapshot.id;
     const [h, m] = time.split(':').map(Number);
     const newStart = new Date(`${date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`);
+    const durationMin = Math.max(getBookingDurationMinutes(snapshot), 15);
+    const newEnd = new Date(newStart.getTime() + durationMin * 60000);
 
     setMoveNotice(null);
+    setDraggedBooking(null);
+
+    // Aggiornamento ottimistico immediato in UI
+    onBookingRescheduled?.({
+      id: bookingId,
+      tms_inizio: newStart.toISOString(),
+      tms_fine: newEnd.toISOString(),
+      ...(staffId !== undefined ? { id_professionista: staffId } : {}),
+    });
 
     startTransition(async () => {
-      const payload = {
-        id: bookingId,
-        id_hub: hubId,
-        id_professionista: staffId !== undefined ? staffId : draggedBooking.id_professionista,
-        id_rubrica: draggedBooking.id_rubrica,
-        titolo: draggedBooking.titolo,
-        note: draggedBooking.note,
-        stato: draggedBooking.stato,
-        agenda: true,
-        ordini: draggedBooking.ordini,
-        tms_inizio: newStart.toISOString(),
-        items: (draggedBooking.items || []).map((it) => ({
-          id_item: it.id_item,
-          tipo: it.tipo,
-          quantita: it.quantita,
-          prezzo: it.prezzo,
-          tempo_minuti: it.tempo_minuti,
-          note: it.note,
-        })),
-      };
+      const res = await reschedulePrenotazioneAction(
+        {
+          id: bookingId,
+          id_hub: hubId,
+          ...(staffId !== undefined ? { id_professionista: staffId } : {}),
+          tms_inizio: newStart.toISOString(),
+        },
+        hubSlug
+      );
 
-      const res = await upsertPrenotazioneAction(payload as any, hubSlug);
-      if (res.success) {
+      if (res.success && res.data) {
+        onBookingRescheduled?.({
+          id: bookingId,
+          tms_inizio: res.data.tms_inizio || newStart.toISOString(),
+          tms_fine: res.data.tms_fine || newEnd.toISOString(),
+          ...(staffId !== undefined
+            ? { id_professionista: res.data.id_professionista ?? staffId }
+            : {}),
+        });
         setMoveNotice({
           type: 'success',
           message: `Prenotazione spostata al ${date} alle ore ${time}!`,
         });
         setTimeout(() => setMoveNotice(null), 4000);
-        router.refresh();
       } else {
+        // Rollback allo stato precedente in caso di errore
+        onBookingRescheduled?.(
+          {
+            id: bookingId,
+            tms_inizio: snapshot.tms_inizio || newStart.toISOString(),
+            tms_fine: snapshot.tms_fine || newEnd.toISOString(),
+            id_professionista: snapshot.id_professionista,
+          },
+          snapshot
+        );
         setMoveNotice({
           type: 'error',
           message: res.error || 'Errore durante lo spostamento',
         });
       }
-      setDraggedBooking(null);
     });
   };
 

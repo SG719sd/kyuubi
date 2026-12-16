@@ -5,8 +5,6 @@ import { ProfessionistiService } from '@/server/services/professionisti.service'
 import { ProfessionistiServiziService } from '@/server/services/professionisti-servizi.service';
 import { RubricaService } from '@/server/services/rubrica.service';
 import { ServiziService } from '@/server/services/servizi.service';
-import { ProdottiService } from '@/server/services/prodotti.service';
-import { PiattiService } from '@/server/services/piatti.service';
 import PrenotazioniView from '@/components/views/dashboard/prenotazioni/prenotazioni-view';
 import BackButton from '@/components/layout/back-button';
 import HubPageWrapper from '@/components/layout/wrapper/HubPageWrapper';
@@ -23,19 +21,19 @@ export default async function PrenotazioniPage({
 
   if (!ctx) notFound();
 
-  // Caricamento dati parallelo tramite Services
+  // Caricamento dati parallelo tramite Services (proiezioni leggere + finestra operativa)
   const [
-    prenotazioni,
+    prenotazioniWindow,
     professionisti,
     professionistiServizi,
     clienti,
     servizi,
   ] = await Promise.all([
-    PrenotazioniService.listPrenotazioni(ctx.hubId),
-    ProfessionistiService.listProfessionisti(ctx.hubId),
-    ProfessionistiServiziService.listByHub(ctx.hubId),
-    RubricaService.listContatti(ctx.hubId),
-    ServiziService.listServizi(ctx.hubId),
+    PrenotazioniService.listPrenotazioniWindow(ctx.hubId),
+    ProfessionistiService.listProfessionistiCompact(ctx.hubId),
+    ProfessionistiServiziService.listCompactByHub(ctx.hubId),
+    RubricaService.listContattiCompact(ctx.hubId),
+    ServiziService.listServiziLite(ctx.hubId),
   ]);
 
   return (
@@ -60,7 +58,8 @@ export default async function PrenotazioniPage({
 
       {/* Vista Gestionale (Client Component) */}
       <PrenotazioniView
-        prenotazioni={prenotazioni}
+        prenotazioni={prenotazioniWindow.items}
+        initialWindow={{ start: prenotazioniWindow.windowStart, end: prenotazioniWindow.windowEnd }}
         professionisti={professionisti}
         professionistiServizi={professionistiServizi}
         clienti={clienti}

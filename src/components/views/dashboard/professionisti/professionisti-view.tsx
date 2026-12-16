@@ -1,8 +1,13 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import ProfessionistaDrawer from './professionista-drawer';
+import dynamic from 'next/dynamic';
+import Image from 'next/image';
 import { Search, Plus } from 'lucide-react';
+
+const ProfessionistaDrawer = dynamic(() => import('./professionista-drawer'), {
+  ssr: false,
+});
 
 export default function ProfessionistiView({
   professionisti,
@@ -105,11 +110,18 @@ export default function ProfessionistiView({
             {/* Dettagli Professionista */}
             <div className="flex items-center gap-3.5 pr-12">
               <div
-                className="w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 overflow-hidden flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-400 shrink-0 shadow-inner"
+                className="relative w-11 h-11 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 overflow-hidden flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-400 shrink-0 shadow-inner"
                 style={!prof.img_url && prof.colore ? { backgroundColor: `${prof.colore}20`, color: prof.colore } : undefined}
               >
                 {prof.img_url ? (
-                  <img src={prof.img_url} alt={prof.nome} className="w-full h-full object-cover" />
+                  <Image
+                    src={prof.img_url}
+                    alt={prof.nome}
+                    fill
+                    sizes="44px"
+                    unoptimized
+                    className="object-cover"
+                  />
                 ) : (
                   <span>{prof.nome.slice(0, 2).toUpperCase()}</span>
                 )}
@@ -161,13 +173,15 @@ export default function ProfessionistiView({
         </div>
       )}
 
-      <ProfessionistaDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        initialData={selectedProf}
-      />
+      {isDrawerOpen && (
+        <ProfessionistaDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          initialData={selectedProf}
+        />
+      )}
     </div>
   );
 }

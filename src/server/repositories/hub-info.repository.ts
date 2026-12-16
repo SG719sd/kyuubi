@@ -60,6 +60,9 @@ export class HubInfoRepository {
       ...payload,
       updated_at: new Date().toISOString(),
     } as Record<string, unknown>;
+    delete updatePayload.id;
+    delete updatePayload.id_user;
+    delete updatePayload.created_at;
 
     const { data, error } = await supabase
       .from('hubs')

@@ -4,6 +4,7 @@ import { createClient as createSupabaseAdminClient } from '@supabase/supabase-js
 export class StorageService {
   private static PRIMARY_BUCKET = 'hubs_media';
   private static FALLBACK_BUCKETS = ['hubs', 'media', 'public'];
+  private static resolvedBucketCache: string | null = null;
 
   private static async getClient() {
     const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -22,21 +23,28 @@ export class StorageService {
   }
 
   /**
-   * Determina il bucket disponibile o tenta di crearlo automaticamente se mancante
+   * Determina il bucket disponibile (con cache in memoria) o tenta di crearlo automaticamente se mancante
    */
   private static async resolveBucket(supabase: any): Promise<string> {
+    if (this.resolvedBucketCache) {
+      return this.resolvedBucketCache;
+    }
+
     try {
       const { data: buckets, error } = await supabase.storage.listBuckets();
       if (!error && Array.isArray(buckets) && buckets.length > 0) {
         // Se hubs_media esiste già
         if (buckets.some((b: any) => b.name === this.PRIMARY_BUCKET || b.id === this.PRIMARY_BUCKET)) {
+          this.resolvedBucketCache = this.PRIMARY_BUCKET;
           return this.PRIMARY_BUCKET;
         }
         // Se l'utente ha creato 'hubs' o altri bucket
         for (const candidate of this.FALLBACK_BUCKETS) {
           const match = buckets.find((b: any) => b.name === candidate || b.id === candidate);
           if (match) {
-            return match.name || match.id;
+            const resolved = match.name || match.id;
+            this.resolvedBucketCache = resolved;
+            return resolved;
           }
         }
       }
@@ -46,6 +54,7 @@ export class StorageService {
         public: true,
       });
       if (!createErr) {
+        this.resolvedBucketCache = this.PRIMARY_BUCKET;
         return this.PRIMARY_BUCKET;
       }
     } catch (e) {
@@ -72,7 +81,7 @@ export class StorageService {
         .upload(storagePath, fileData, {
           contentType,
           upsert: true,
-          cacheControl: '0',
+          cacheControl: '31536000',
         });
 
       // Se fallisce per bucket non trovato, ritenta creazione forzata
@@ -84,7 +93,7 @@ export class StorageService {
             .upload(storagePath, fileData, {
               contentType,
               upsert: true,
-              cacheControl: '0',
+              cacheControl: '31536000',
             });
           uploadError = retry.error;
         } catch {}

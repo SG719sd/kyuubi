@@ -34,6 +34,7 @@ export const upsertPrenotazioneSchema = z.object({
   ordini: z.boolean().default(false),
   
   tms_inizio: z.string().datetime({ message: 'Data e ora inizio non valide (richiesto ISO string)' }),
+  totale: z.number().min(0, 'Il prezzo finale non può essere negativo').nullable().optional(),
   
   // Gli items associati
   items: z.array(prenotazioneItemSchema).min(1, 'Inserisci almeno un servizio o prodotto'),
@@ -55,7 +56,16 @@ export const cambioStatoPrenotazioneSchema = z.object({
   nuovo_stato: StatoPrenotazioneEnum,
 });
 
+// 5. Schema leggero per spostamento rapido (Drag & Drop orario/operatore)
+export const reschedulePrenotazioneSchema = z.object({
+  id: z.number(),
+  id_hub: z.string().uuid('ID Hub non valido'),
+  id_professionista: z.number().nullable().optional(),
+  tms_inizio: z.string().datetime({ message: 'Data e ora inizio non valide (richiesto ISO string)' }),
+});
+
 // Inferred Types da Zod per l'uso nel codice
 export type UpsertPrenotazioneInput = z.infer<typeof upsertPrenotazioneSchema>;
 export type PrenotazioneItemInput = z.infer<typeof prenotazioneItemSchema>;
 export type RicercaSlotQueryInput = z.infer<typeof ricercaSlotQuerySchema>;
+export type ReschedulePrenotazioneInput = z.infer<typeof reschedulePrenotazioneSchema>;

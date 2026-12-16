@@ -4,7 +4,7 @@ import { cookies } from 'next/headers';
 import { Database } from '@/types/database.types';
 import { cache } from 'react';
 
-const FALLBACK_SUPABASE_URL = 'https://memjlrhljifrwjqyymil.supabase.co';
+const FALLBACK_SUPABASE_URL = 'https://placeholder.supabase.co';
 const FALLBACK_SUPABASE_KEY = 'placeholder-anon-key';
 
 export const createClient = cache(async () => {

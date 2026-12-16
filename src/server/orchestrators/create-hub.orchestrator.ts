@@ -7,11 +7,23 @@ import { StorageService } from "../services/storage.service";
 import { HubInfoRepository } from "../repositories/hub-info.repository";
 import { getHubStoragePath } from "@/types/storage-paths";
 import { CreateHubWizardDTO, HubRow, TablesInsert } from "@/types";
+import { createHubWizardSchema } from "@/lib/validations/hub-info";
+import { isSafeHttpUrl } from "@/lib/validations/url";
+
+const ALLOWED_LOGO_MIMES: Record<string, string> = {
+  "image/webp": "webp",
+  "image/png": "png",
+  "image/jpeg": "jpg",
+  "image/gif": "gif",
+};
+const MAX_LOGO_BYTES = 3 * 1024 * 1024; // 3 MB
 
 export class CreateHubOrchestrator {
   static async execute(
     dto: CreateHubWizardDTO & { userId: string; userIp: string },
   ): Promise<HubRow> {
+    const validatedDto = createHubWizardSchema.parse(dto);
+
     // 1. Recupero utente per impostare nome/cognome nel professionista
     const user = await UserRepository.findById(dto.userId);
     if (!user) {
@@ -21,46 +33,51 @@ export class CreateHubOrchestrator {
     // 2. Creazione dell'Hub
     const hub = await HubService.createHub({
       id_user: dto.userId,
-      nome: dto.nome,
-      slug: dto.slug,
-      email: dto.email,
-      telefono: dto.telefono || null,
-      style: dto.style || dto.type || "default",
-      categoria: dto.categoria || "default",
-      palette: dto.palette || "emerald",
-      has_products: dto.has_products ?? false,
-      has_dishes: dto.has_dishes ?? false,
-      has_services: dto.has_services ?? false,
-      has_booking: dto.has_booking ?? true,
-      indirizzo: dto.indirizzo || null,
-      citta: dto.citta || null,
-      cap: dto.cap || null,
-      provincia: dto.provincia || null,
-      sito_web: dto.sito_web || null,
-      descrizione: dto.descrizione || null,
+      nome: validatedDto.nome,
+      slug: validatedDto.slug,
+      email: validatedDto.email,
+      telefono: validatedDto.telefono || null,
+      style: validatedDto.style || validatedDto.type || "default",
+      categoria: validatedDto.categoria || "default",
+      palette: validatedDto.palette || "emerald",
+      has_products: validatedDto.has_products ?? false,
+      has_dishes: validatedDto.has_dishes ?? false,
+      has_services: validatedDto.has_services ?? false,
+      has_booking: validatedDto.has_booking ?? true,
+      indirizzo: validatedDto.indirizzo || null,
+      citta: validatedDto.citta || null,
+      cap: validatedDto.cap || null,
+      provincia: validatedDto.provincia || null,
+      sito_web: validatedDto.sito_web || null,
+      descrizione: validatedDto.descrizione || null,
       is_active: true,
-      is_visible: dto.is_visible ?? true,
+      is_visible: validatedDto.is_visible ?? true,
     });
 
     // 2.1 Gestione Caricamento e Salvataggio Logo iniziale su Supabase Storage
-    if (dto.logo_url) {
+    if (validatedDto.logo_url) {
       try {
-        if (dto.logo_url.startsWith("data:")) {
-          const parts = dto.logo_url.split(",");
-          if (parts.length > 1) {
-            const mimeMatch = parts[0].match(/:(.*?);/);
-            const contentType = mimeMatch ? mimeMatch[1] : "image/webp";
-            const buffer = Buffer.from(parts[1], "base64");
-            const storagePath = getHubStoragePath.logo(hub.id, "logo.webp");
-            const uploadRes = await StorageService.uploadFile(storagePath, buffer, contentType);
-            if (uploadRes.url) {
-              await HubInfoRepository.updateHub(hub.id, { logo_url: uploadRes.url });
-              hub.logo_url = uploadRes.url;
+        if (validatedDto.logo_url.startsWith("data:")) {
+          const parts = validatedDto.logo_url.split(",");
+          if (parts.length === 2) {
+            const mimeMatch = parts[0].match(/^data:(image\/[a-z0-9.+-]+);base64$/i);
+            const contentType = mimeMatch ? mimeMatch[1].toLowerCase() : "";
+            const ext = ALLOWED_LOGO_MIMES[contentType];
+            if (ext) {
+              const buffer = Buffer.from(parts[1], "base64");
+              if (buffer.byteLength > 0 && buffer.byteLength <= MAX_LOGO_BYTES) {
+                const storagePath = getHubStoragePath.logo(hub.id, `logo.${ext}`);
+                const uploadRes = await StorageService.uploadFile(storagePath, buffer, contentType);
+                if (uploadRes.url) {
+                  await HubInfoRepository.updateHub(hub.id, { logo_url: uploadRes.url });
+                  hub.logo_url = uploadRes.url;
+                }
+              }
             }
           }
-        } else if (dto.logo_url.startsWith("http://") || dto.logo_url.startsWith("https://")) {
-          await HubInfoRepository.updateHub(hub.id, { logo_url: dto.logo_url });
-          hub.logo_url = dto.logo_url;
+        } else if (isSafeHttpUrl(validatedDto.logo_url)) {
+          await HubInfoRepository.updateHub(hub.id, { logo_url: validatedDto.logo_url.trim() });
+          hub.logo_url = validatedDto.logo_url.trim();
         }
       } catch (err: any) {
         console.warn("Avviso durante l'upload del logo dell'Hub su storage:", err?.message);

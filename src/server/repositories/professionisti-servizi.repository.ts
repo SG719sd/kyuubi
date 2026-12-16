@@ -17,6 +17,18 @@ export class ProfessionistiServiziRepository {
     return data || [];
   }
 
+  static async getCompactByHubId(hubId: string) {
+    const supabase = await createClient();
+
+    const { data, error } = await supabase
+      .from('professionisti_servizi')
+      .select('id, id_professionista, id_servizio, prezzo_personalizzato, tempo_minuti_personalizzato, is_active')
+      .eq('id_hub', hubId);
+
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
   /**
    * Recupera tutte le associazioni personalizzate per un dato Hub e Professionista
    */
@@ -58,13 +70,19 @@ export class ProfessionistiServiziRepository {
     return data;
   }
 
-  static async delete(id: number) {
+  static async delete(id: number, hubId?: string) {
     const supabase = await createClient();
 
-    const { error } = await supabase
+    let query = supabase
       .from('professionisti_servizi')
       .delete()
       .eq('id', id);
+
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
+    }
+
+    const { error } = await query;
 
     if (error) throw new Error(error.message);
     return true;

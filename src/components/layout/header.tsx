@@ -42,6 +42,7 @@ export function Header({
   // Gestione Prompt Nativo PWA Google
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
+  const [installNotice, setInstallNotice] = useState<string | null>(null);
 
   const pathname = usePathname();
 
@@ -83,10 +84,13 @@ export function Header({
   // CHIAMATA DIRETTA AL POPUP NATIVO GOOGLE
   const handleInstallClick = async () => {
     if (!deferredPrompt) {
-      alert("Il browser non ha ancora abilitato l'installazione rapida. Verifica se l'app è già installata o usa il menu del browser (Aggiungi a Schermata Home).");
+      setInstallNotice(
+        "Il browser non ha ancora abilitato l'installazione rapida. Verifica se l'app è già installata o usa il menu del browser (Aggiungi a Schermata Home)."
+      );
       return;
     }
 
+    setInstallNotice(null);
     // Mostra il popup nativo di Chrome/Android
     await deferredPrompt.prompt();
     const { outcome } = await deferredPrompt.userChoice;
@@ -415,6 +419,21 @@ export function Header({
               <span>Esci dal Profilo</span>
             </button>
           </form>
+        </div>
+      )}
+      {installNotice && (
+        <div className="border-t border-indigo-200 dark:border-indigo-900 bg-indigo-50 dark:bg-indigo-950/90 px-4 py-2 text-xs text-indigo-800 dark:text-indigo-200">
+          <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+            <span>{installNotice}</span>
+            <button
+              type="button"
+              onClick={() => setInstallNotice(null)}
+              className="p-1 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900 cursor-pointer shrink-0"
+              aria-label="Chiudi avviso"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
       )}
     </header>

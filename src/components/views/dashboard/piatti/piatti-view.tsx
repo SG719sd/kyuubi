@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import PiattoDrawer from './piatto-drawer';
+import dynamic from 'next/dynamic';
 import { 
   Search, 
   Plus, 
@@ -13,8 +13,11 @@ import {
   Layers
 } from 'lucide-react';
 import { ImageFallback } from '@/components/ui/image-fallback';
-import { z } from 'zod';
 import { PiattoItem } from '@/lib/validations/piatti';
+
+const PiattoDrawer = dynamic(() => import('./piatto-drawer'), {
+  ssr: false,
+});
 
 
 type ViewMode = 'grid' | 'list' | 'text';
@@ -305,13 +308,15 @@ export default function PiattiView({
         </div>
       )}
 
-      <PiattoDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        initialData={selectedPiatto}
-      />
+      {isDrawerOpen && (
+        <PiattoDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          initialData={selectedPiatto}
+        />
+      )}
     </div>
   );
 }

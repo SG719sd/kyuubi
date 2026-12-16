@@ -1,5 +1,9 @@
 import { OrariRepository } from '@/server/repositories/orari.repository';
-import { orarioLavoroSchema, OrarioLavoroInput } from '@/lib/validations/orari';
+import {
+  orarioLavoroBaseSchema,
+  orarioLavoroSchema,
+  OrarioLavoroInput,
+} from '@/lib/validations/orari';
 
 export class OrariService {
   static async listOrari(hubId: string, idProfessionista?: number | null) {
@@ -11,14 +15,15 @@ export class OrariService {
     return await OrariRepository.create(validated);
   }
 
-  static async updateOrario(id: number, input: Partial<OrarioLavoroInput>) {
+  static async updateOrario(id: number, input: Partial<OrarioLavoroInput>, hubId?: string) {
     const cleanedInput = Object.fromEntries(
       Object.entries(input).filter(([, v]) => v !== undefined)
     );
-    return await OrariRepository.update(id, cleanedInput);
+    const validated = orarioLavoroBaseSchema.omit({ id_hub: true }).partial().parse(cleanedInput);
+    return await OrariRepository.update(id, validated, hubId);
   }
 
-  static async deleteOrario(id: number) {
-    return await OrariRepository.delete(id);
+  static async deleteOrario(id: number, hubId?: string) {
+    return await OrariRepository.delete(id, hubId);
   }
 }

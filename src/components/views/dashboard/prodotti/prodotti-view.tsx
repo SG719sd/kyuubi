@@ -1,7 +1,11 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import ProdottoDrawer from './prodotto-drawer';
+import dynamic from 'next/dynamic';
+
+const ProdottoDrawer = dynamic(() => import('./prodotto-drawer'), {
+  ssr: false,
+});
 import { 
   Search, 
   Plus, 
@@ -343,13 +347,15 @@ export default function ProdottiView({
         </div>
       )}
 
-      <ProdottoDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        initialData={selectedProdotto}
-      />
+      {isDrawerOpen && (
+        <ProdottoDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          initialData={selectedProdotto}
+        />
+      )}
     </div>
   );
 }

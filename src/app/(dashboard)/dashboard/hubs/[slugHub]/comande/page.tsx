@@ -23,9 +23,9 @@ export default async function ComandePage({
 
   if (!ctx) notFound();
 
-  // Caricamento dati parallelo tramite Services
+  // Caricamento dati parallelo tramite Services (proiezioni leggere + finestra operativa)
   const [
-    prenotazioni,
+    prenotazioniWindow,
     professionisti,
     professionistiServizi,
     clienti,
@@ -33,13 +33,13 @@ export default async function ComandePage({
     prodotti,
     piatti,
   ] = await Promise.all([
-    PrenotazioniService.listPrenotazioni(ctx.hubId),
-    ProfessionistiService.listProfessionisti(ctx.hubId),
-    ProfessionistiServiziService.listByHub(ctx.hubId),
-    RubricaService.listContatti(ctx.hubId),
-    ServiziService.listServizi(ctx.hubId),
-    ProdottiService.listProdotti(ctx.hubId),
-    PiattiService.listPiatti(ctx.hubId),
+    PrenotazioniService.listPrenotazioniWindow(ctx.hubId),
+    ProfessionistiService.listProfessionistiCompact(ctx.hubId),
+    ProfessionistiServiziService.listCompactByHub(ctx.hubId),
+    RubricaService.listContattiCompact(ctx.hubId),
+    ServiziService.listServiziLite(ctx.hubId),
+    ProdottiService.listProdottiLite(ctx.hubId),
+    PiattiService.listPiattiLite(ctx.hubId),
   ]);
 
   return (
@@ -64,7 +64,8 @@ export default async function ComandePage({
 
       {/* Vista Gestionale Comande (Client Component) */}
       <ComandeView
-        prenotazioni={prenotazioni}
+        prenotazioni={prenotazioniWindow.items}
+        initialWindow={{ start: prenotazioniWindow.windowStart, end: prenotazioniWindow.windowEnd }}
         professionisti={professionisti}
         professionistiServizi={professionistiServizi}
         clienti={clienti}

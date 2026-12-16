@@ -2,8 +2,8 @@ import React from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/utils/supabase/server";
+import { getHubContext } from "@/server/auth/context";
 import { HubService } from "@/server/services/hub.service";
-import { HubWithProfessionista } from "@/types";
 import { HubLogoUploader } from "@/components/views/dashboard/hub-logo-uploader";
 import BackButton from "@/components/layout/back-button";
 import {
@@ -25,6 +25,7 @@ import {
   ShoppingCart,
 } from "lucide-react";
 import { HubShareActions } from "@/server/actions/hub-share-actions";
+import { sanitizeHttpUrl } from "@/lib/validations/url";
 
 // Per le azioni interattive Client-Side (Copia / Condividi)
 
@@ -36,25 +37,25 @@ interface HubLandingPageProps {
 
 export default async function HubLandingPage({ params }: HubLandingPageProps) {
   const { slugHub } = await params;
-  const user = await getCurrentUser();
+  const ctx = await getHubContext(slugHub);
 
-  if (!user) {
-    redirect("/login");
-  }
-
-  const rawData = await HubService.getHubWithProfessionista(slugHub, user.id);
-
-  // Accesso consentito SOLO se l'utente è associato come professionista a questo Hub
-  if (!rawData || !rawData.hub || !rawData.professionista) {
+  if (!ctx) {
+    const user = await getCurrentUser();
+    if (!user) {
+      redirect("/login");
+    }
     notFound();
   }
 
-  const { hub, professionista } = rawData as unknown as HubWithProfessionista;
+  const hub = await HubService.getHubOverviewById(ctx.hubId);
 
-  // Permesso di scrittura: TRUE se il booleano 'admin' è true OPPURE se il campo 'ruolo' è 'admin'
-  const canManageLogo = Boolean(
-    professionista?.admin || professionista?.ruolo?.toLowerCase() === "admin",
-  );
+  if (!hub) {
+    notFound();
+  }
+
+  // Permesso di scrittura: TRUE se admin o ruolo gestionale
+  const canManageLogo = ctx.isAdmin;
+  const safeWebsiteUrl = sanitizeHttpUrl(hub.sito_web);
 
 const managementModules = [
   {
@@ -254,16 +255,16 @@ const management3Modules = [
               <span className="truncate">{hub.telefono}</span>
             </div>
           )}
-          {hub.sito_web && (
+          {safeWebsiteUrl && (
             <div className="flex items-center gap-2">
               <Globe className="w-4 h-4 text-indigo-400 shrink-0" />
               <a
-                href={hub.sito_web}
+                href={safeWebsiteUrl}
                 target="_blank"
-                rel="noreferrer"
+                rel="noopener noreferrer"
                 className="underline hover:text-indigo-200 truncate"
               >
-                {hub.sito_web}
+                {safeWebsiteUrl}
               </a>
             </div>
           )}

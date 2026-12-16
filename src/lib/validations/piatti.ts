@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSafeHttpUrlSchema } from './url';
 
 export const piattoSchema = z.object({
   id_hub: z.string().uuid('ID Hub non valido'),
@@ -9,7 +10,7 @@ export const piattoSchema = z.object({
   allergeni: z.string().max(500).nullable().optional(),
   prezzo: z.number().min(0).default(0),
   aliquota_iva: z.number().min(0).max(100).default(10.00),
-  immagine: z.string().url('URL immagine non valido').max(500).nullable().optional().or(z.literal('')),
+  immagine: optionalSafeHttpUrlSchema(500, 'URL immagine non valido (ammessi solo http/https)'),
   ordine: z.number().int().default(0),
   is_vegetariano: z.boolean().default(false),
   is_vegano: z.boolean().default(false),

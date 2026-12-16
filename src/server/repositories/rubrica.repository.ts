@@ -1,5 +1,21 @@
-import { createClient, createAdminClient } from '@/utils/supabase/server';
+import { createClient } from '@/utils/supabase/server';
 import { RubricaInput } from '@/lib/validations/rubrica';
+
+function sanitizeSearchTerm(raw?: string): string {
+  if (!raw) return '';
+  return raw
+    .trim()
+    .replace(/[,()%*\\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export interface RubricaPaginatedResult {
+  items: any[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
 
 export class RubricaRepository {
   static async getByHubId(hubId: string, search?: string) {
@@ -10,67 +26,124 @@ export class RubricaRepository {
       .select('*')
       .eq('id_hub', hubId)
       .is('deleted_at', null)
-      .order('nome', { ascending: true });
+      .order('nome', { ascending: true })
+      .order('id', { ascending: true });
 
-    if (search && search.trim() !== '') {
-      const cleanSearch = `%${search.trim()}%`;
-      query = query.or(`nome.ilike.${cleanSearch},cognome.ilike.${cleanSearch},telefono.ilike.${cleanSearch}`);
+    const term = sanitizeSearchTerm(search);
+    if (term) {
+      const cleanSearch = `%${term}%`;
+      query = query.or(
+        `nome.ilike.${cleanSearch},cognome.ilike.${cleanSearch},telefono.ilike.${cleanSearch},email.ilike.${cleanSearch}`
+      );
     }
 
-    let { data, error } = await query;
-
-    if ((error || !data) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        let adminQuery = adminClient
-          .from('rubrica')
-          .select('*')
-          .eq('id_hub', hubId)
-          .is('deleted_at', null)
-          .order('nome', { ascending: true });
-
-        if (search && search.trim() !== '') {
-          const cleanSearch = `%${search.trim()}%`;
-          adminQuery = adminQuery.or(`nome.ilike.${cleanSearch},cognome.ilike.${cleanSearch},telefono.ilike.${cleanSearch}`);
-        }
-        const adminRes = await adminQuery;
-        if (!adminRes.error && adminRes.data) {
-          data = adminRes.data;
-          error = null;
-        }
-      }
-    }
+    const { data, error } = await query;
 
     if (error) throw new Error(error.message);
     return data || [];
   }
 
-  static async getById(id: number) {
+  static async getPaginatedByHubId(
+    hubId: string,
+    options?: {
+      search?: string;
+      page?: number;
+      pageSize?: number;
+    }
+  ): Promise<RubricaPaginatedResult> {
+    const supabase = await createClient();
+    const safePageSize = Math.min(Math.max(Number(options?.pageSize) || 12, 6), 48);
+    const safePage = Math.max(Number(options?.page) || 1, 1);
+    const from = (safePage - 1) * safePageSize;
+    const to = from + safePageSize - 1;
+
+    let query = supabase
+      .from('rubrica')
+      .select(
+        'id, id_hub, id_user, nome, cognome, telefono, email, indirizzo, note, is_active, created_at',
+        { count: 'exact' }
+      )
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .order('nome', { ascending: true })
+      .order('id', { ascending: true });
+
+    const term = sanitizeSearchTerm(options?.search);
+    if (term) {
+      const cleanSearch = `%${term}%`;
+      query = query.or(
+        `nome.ilike.${cleanSearch},cognome.ilike.${cleanSearch},telefono.ilike.${cleanSearch},email.ilike.${cleanSearch}`
+      );
+    }
+
+    const { data, count, error } = await query.range(from, to);
+
+    if (error) throw new Error(error.message);
+    return {
+      items: data || [],
+      total: count || 0,
+      page: safePage,
+      pageSize: safePageSize,
+    };
+  }
+
+  static async getCompactByHubId(hubId: string, limit = 40) {
+    const supabase = await createClient();
+    const safeLimit = Math.min(Math.max(Number(limit) || 40, 1), 200);
+    const { data, error } = await supabase
+      .from('rubrica')
+      .select('id, id_user, nome, cognome, telefono, email')
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .order('nome', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(safeLimit);
+
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
+  static async searchCompactByHubId(hubId: string, search?: string, limit = 20) {
+    const supabase = await createClient();
+    const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 50);
+
+    let query = supabase
+      .from('rubrica')
+      .select('id, id_user, nome, cognome, telefono, email')
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .order('nome', { ascending: true })
+      .order('id', { ascending: true })
+      .limit(safeLimit);
+
+    const term = sanitizeSearchTerm(search);
+    if (term) {
+      const cleanSearch = `%${term}%`;
+      query = query.or(
+        `nome.ilike.${cleanSearch},cognome.ilike.${cleanSearch},telefono.ilike.${cleanSearch},email.ilike.${cleanSearch}`
+      );
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return data || [];
+  }
+
+  static async getById(id: number, hubId?: string) {
     const numId = Number(id);
     const supabase = await createClient();
 
-    let { data, error } = await supabase
+    let query = supabase
       .from('rubrica')
       .select('*')
       .eq('id', numId)
-      .is('deleted_at', null)
-      .maybeSingle();
+      .is('deleted_at', null);
 
-    if ((error || !data) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('rubrica')
-          .select('*')
-          .eq('id', numId)
-          .is('deleted_at', null)
-          .maybeSingle();
-        if (!adminRes.error && adminRes.data) {
-          data = adminRes.data;
-          error = null;
-        }
-      }
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
     }
+
+    const { data, error } = await query.maybeSingle();
 
     if (error) throw new Error(error.message);
     return data;
@@ -86,32 +159,17 @@ export class RubricaRepository {
       updated_at: new Date().toISOString(),
     };
 
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from('rubrica')
       .insert(insertPayload)
       .select()
       .maybeSingle();
 
-    if ((error || !data) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('rubrica')
-          .insert(insertPayload)
-          .select()
-          .maybeSingle();
-        if (!adminRes.error && adminRes.data) {
-          data = adminRes.data;
-          error = null;
-        }
-      }
-    }
-
     if (error) throw new Error(error.message);
     return data;
   }
 
-  static async update(id: number, payload: Partial<RubricaInput>) {
+  static async update(id: number, payload: Partial<RubricaInput>, hubId?: string) {
     const numId = Number(id);
     const supabase = await createClient();
 
@@ -128,36 +186,26 @@ export class RubricaRepository {
       updated_at: new Date().toISOString(),
     };
 
-    let { data: updatedRows, error } = await supabase
+    let query = supabase
       .from('rubrica')
       .update(updatePayload)
-      .eq('id', numId)
-      .select();
+      .eq('id', numId);
 
-    if ((error || !updatedRows || updatedRows.length === 0) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('rubrica')
-          .update(updatePayload)
-          .eq('id', numId)
-          .select();
-        if (!adminRes.error && adminRes.data && adminRes.data.length > 0) {
-          updatedRows = adminRes.data;
-          error = null;
-        }
-      }
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
     }
+
+    const { data: updatedRows, error } = await query.select();
 
     if (error) throw new Error(error.message);
     return updatedRows && updatedRows.length > 0 ? updatedRows[0] : null;
   }
 
-  static async softDelete(id: number) {
+  static async softDelete(id: number, hubId?: string) {
     const numId = Number(id);
     const supabase = await createClient();
 
-    let { error } = await supabase
+    let query = supabase
       .from('rubrica')
       .update({
         deleted_at: new Date().toISOString(),
@@ -165,21 +213,11 @@ export class RubricaRepository {
       })
       .eq('id', numId);
 
-    if (error && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('rubrica')
-          .update({
-            deleted_at: new Date().toISOString(),
-            is_active: false,
-          })
-          .eq('id', numId);
-        if (!adminRes.error) {
-          error = null;
-        }
-      }
+    if (hubId) {
+      query = query.eq('id_hub', hubId);
     }
+
+    const { error } = await query;
 
     if (error) throw new Error(error.message);
     return true;

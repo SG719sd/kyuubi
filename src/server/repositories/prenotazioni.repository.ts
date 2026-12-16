@@ -1,4 +1,4 @@
-import { createClient, createAdminClient } from '@/utils/supabase/server';
+import { createClient } from '@/utils/supabase/server';
 import { Database } from '@/types/database.types';
 
 type PrenotazioneRow = Database['public']['Tables']['prenotazioni']['Row'];
@@ -7,8 +7,12 @@ type PrenotazioneUpdate = Database['public']['Tables']['prenotazioni']['Update']
 type PrenotazioneItemInsert = Database['public']['Tables']['prenotazioni_items']['Insert'];
 type PrenotazioneItemRow = Database['public']['Tables']['prenotazioni_items']['Row'];
 
+export type PrenotazioneItemWithTitle = PrenotazioneItemRow & {
+  titolo_item?: string | null;
+};
+
 export interface PrenotazioneWithDetails extends PrenotazioneRow {
-  items: PrenotazioneItemRow[];
+  items: PrenotazioneItemWithTitle[];
   professionisti?: {
     id: number;
     nome: string;
@@ -26,6 +30,14 @@ export interface PrenotazioneWithDetails extends PrenotazioneRow {
   } | null;
 }
 
+const PRENOTAZIONI_LITE_SELECT = `
+  id, id_hub, id_professionista, id_rubrica, id_user, titolo, note, stato, agenda, ordini,
+  tms_inizio, tms_fine, tempo_minuti, prezzo, totale, is_active, created_at,
+  items:prenotazioni_items(id, id_prenotazione, id_item, tipo, prezzo, quantita, tempo_minuti, note, pagamento, nuovo),
+  professionisti(id, nome, ruolo, colore),
+  rubrica(id, id_user, nome, cognome, telefono, email)
+`;
+
 export class PrenotazioniRepository {
   /**
    * Recupera la lista delle prenotazioni con filtri e join relazionali
@@ -35,35 +47,102 @@ export class PrenotazioniRepository {
     options?: {
       startDate?: string;
       endDate?: string;
+      includeUntimed?: boolean;
       stato?: string;
       id_professionista?: number;
+      ordini?: boolean;
+      limit?: number;
     }
   ): Promise<PrenotazioneWithDetails[]> {
     const supabase = await createClient();
 
     let query = supabase
       .from('prenotazioni')
-      .select(`
-        *,
-        items:prenotazioni_items(*),
-        professionisti(id, nome, ruolo, colore, img_url),
-        rubrica(id, id_user, nome, cognome, telefono, email)
-      `)
+      .select(PRENOTAZIONI_LITE_SELECT)
       .eq('id_hub', hubId)
       .is('deleted_at', null)
-      .order('tms_inizio', { ascending: true });
+      .order('tms_inizio', { ascending: false })
+      .limit(options?.limit ?? 500);
 
-    if (options?.startDate) {
-      query = query.gte('tms_inizio', options.startDate);
-    }
-    if (options?.endDate) {
-      query = query.lte('tms_inizio', options.endDate);
+    const safeStart =
+      options?.startDate && !Number.isNaN(Date.parse(options.startDate))
+        ? new Date(options.startDate).toISOString()
+        : null;
+    const safeEnd =
+      options?.endDate && !Number.isNaN(Date.parse(options.endDate))
+        ? new Date(options.endDate).toISOString()
+        : null;
+
+    if (options?.includeUntimed && (safeStart || safeEnd)) {
+      if (safeStart && safeEnd) {
+        query = query.or(`and(tms_inizio.gte.${safeStart},tms_inizio.lte.${safeEnd}),tms_inizio.is.null`);
+      } else if (safeStart) {
+        query = query.or(`tms_inizio.gte.${safeStart},tms_inizio.is.null`);
+      } else if (safeEnd) {
+        query = query.or(`tms_inizio.lte.${safeEnd},tms_inizio.is.null`);
+      }
+    } else {
+      if (safeStart) {
+        query = query.gte('tms_inizio', safeStart);
+      }
+      if (safeEnd) {
+        query = query.lte('tms_inizio', safeEnd);
+      }
     }
     if (options?.stato) {
       query = query.eq('stato', options.stato);
     }
     if (options?.id_professionista) {
       query = query.eq('id_professionista', options.id_professionista);
+    }
+    if (options?.ordini !== undefined) {
+      query = query.eq('ordini', options.ordini);
+    }
+
+    const { data, error } = await query;
+    if (error) throw new Error(error.message);
+    return (data as unknown as PrenotazioneWithDetails[]) || [];
+  }
+
+  /**
+   * Recupera lo storico delle prenotazioni/ordini di un cliente specifico (per id_rubrica e/o id_user)
+   */
+  static async listByCliente(
+    hubId: string,
+    rubricaId?: number | null,
+    userId?: string | null,
+    limit = 100
+  ): Promise<PrenotazioneWithDetails[]> {
+    const validRubricaId =
+      typeof rubricaId === 'number' && Number.isFinite(rubricaId) && rubricaId > 0
+        ? Math.trunc(rubricaId)
+        : null;
+    const validUserId =
+      typeof userId === 'string' &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(userId.trim())
+        ? userId.trim()
+        : null;
+
+    if (!validRubricaId && !validUserId) {
+      return [];
+    }
+
+    const supabase = await createClient();
+
+    let query = supabase
+      .from('prenotazioni')
+      .select(PRENOTAZIONI_LITE_SELECT)
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .order('tms_inizio', { ascending: false })
+      .limit(limit);
+
+    if (validRubricaId && validUserId) {
+      query = query.or(`id_rubrica.eq.${validRubricaId},id_user.eq.${validUserId}`);
+    } else if (validRubricaId) {
+      query = query.eq('id_rubrica', validRubricaId);
+    } else if (validUserId) {
+      query = query.eq('id_user', validUserId);
     }
 
     const { data, error } = await query;
@@ -78,40 +157,35 @@ export class PrenotazioniRepository {
     const numId = Number(id);
     const supabase = await createClient();
 
-    const selectQuery = `
-      *,
-      items:prenotazioni_items(*),
-      professionisti(id, nome, ruolo, colore, img_url),
-      rubrica(id, id_user, nome, cognome, telefono, email)
-    `;
-
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from('prenotazioni')
-      .select(selectQuery)
+      .select(PRENOTAZIONI_LITE_SELECT)
       .eq('id', numId)
       .eq('id_hub', hubId)
       .is('deleted_at', null)
       .maybeSingle();
 
-    if ((error || !data) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('prenotazioni')
-          .select(selectQuery)
-          .eq('id', numId)
-          .eq('id_hub', hubId)
-          .is('deleted_at', null)
-          .maybeSingle();
-        if (!adminRes.error && adminRes.data) {
-          data = adminRes.data;
-          error = null;
-        }
-      }
-    }
-
     if (error || !data) return null;
     return data as unknown as PrenotazioneWithDetails;
+  }
+
+  /**
+   * Recupera solo i riferimenti temporali essenziali per uno spostamento rapido
+   */
+  static async getTimingById(id: number, hubId: string) {
+    const numId = Number(id);
+    const supabase = await createClient();
+
+    const { data, error } = await supabase
+      .from('prenotazioni')
+      .select('id, tms_inizio, tms_fine, tempo_minuti')
+      .eq('id', numId)
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return data;
   }
 
   /**
@@ -121,32 +195,16 @@ export class PrenotazioniRepository {
     header: PrenotazioneInsert,
     items: Omit<PrenotazioneItemInsert, 'id_prenotazione'>[]
   ): Promise<PrenotazioneWithDetails> {
-    let supabase = await createClient();
+    const supabase = await createClient();
 
-    let { data: createdHeader, error: headerError } = await supabase
+    const { data: createdHeader, error: headerError } = await supabase
       .from('prenotazioni')
       .insert([header])
       .select()
       .maybeSingle();
 
-    if ((headerError || !createdHeader) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('prenotazioni')
-          .insert([header])
-          .select()
-          .maybeSingle();
-        if (!adminRes.error && adminRes.data) {
-          createdHeader = adminRes.data;
-          headerError = null;
-          supabase = adminClient as any;
-        }
-      }
-    }
-
     if (headerError || !createdHeader) {
-      throw new Error(`Errore creazione testata prenotazione: ${headerError?.message || 'Risposta vuota'}`);
+      throw new Error(`Errore creazione testata prenotazione: ${headerError?.message || 'Permessi insufficienti o risposta vuota'}`);
     }
 
     const itemsToInsert: PrenotazioneItemInsert[] = items.map((item) => ({
@@ -162,7 +220,11 @@ export class PrenotazioniRepository {
 
       if (itemsError) {
         // Rollback logico eliminando la testata appena creata
-        await supabase.from('prenotazioni').delete().eq('id', createdHeader.id);
+        await supabase
+          .from('prenotazioni')
+          .delete()
+          .eq('id', createdHeader.id)
+          .eq('id_hub', header.id_hub);
         throw new Error(`Errore creazione items prenotazione: ${itemsError.message}`);
       }
     }
@@ -182,7 +244,7 @@ export class PrenotazioniRepository {
     items?: Omit<PrenotazioneItemInsert, 'id_prenotazione'>[]
   ): Promise<PrenotazioneWithDetails> {
     const numId = Number(id);
-    let supabase = await createClient();
+    const supabase = await createClient();
 
     // Rimuoviamo id, id_hub, created_at dal payload di update per evitare conflitti o blocchi RLS
     const updateFields = { ...(header as Record<string, any>) };
@@ -195,31 +257,12 @@ export class PrenotazioniRepository {
       updated_at: new Date().toISOString(),
     };
 
-    let { data: updatedRows, error: updateError } = await supabase
+    const { data: updatedRows, error: updateError } = await supabase
       .from('prenotazioni')
       .update(updatePayload)
       .eq('id', numId)
       .eq('id_hub', hubId)
       .select();
-
-    // Fallback con client service_role se disponibile
-    if ((updateError || !updatedRows || updatedRows.length === 0) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('prenotazioni')
-          .update(updatePayload)
-          .eq('id', numId)
-          .eq('id_hub', hubId)
-          .select();
-
-        if (!adminRes.error && adminRes.data && adminRes.data.length > 0) {
-          updatedRows = adminRes.data;
-          updateError = null;
-          supabase = adminClient as any;
-        }
-      }
-    }
 
     if (updateError) {
       throw new Error(`Errore aggiornamento prenotazione: ${updateError.message}`);
@@ -235,11 +278,11 @@ export class PrenotazioniRepository {
 
     // Se sono forniti nuovi items, sincronizziamo gli items per questa prenotazione
     if (items !== undefined) {
-      // Elimina items vecchi
       await supabase
         .from('prenotazioni_items')
         .delete()
-        .eq('id_prenotazione', numId);
+        .eq('id_prenotazione', numId)
+        .eq('id_hub', hubId);
 
       if (items.length > 0) {
         const itemsToInsert: PrenotazioneItemInsert[] = items.map((item) => ({
@@ -269,28 +312,46 @@ export class PrenotazioniRepository {
   static async updateStato(id: number, hubId: string, stato: string) {
     const numId = Number(id);
     const supabase = await createClient();
-    let { data, error } = await supabase
+    const { data, error } = await supabase
       .from('prenotazioni')
       .update({ stato, updated_at: new Date().toISOString() })
       .eq('id', numId)
       .eq('id_hub', hubId)
       .select();
 
-    if ((error || !data || data.length === 0) && process.env.SUPABASE_SERVICE_ROLE_KEY) {
-      const adminClient = createAdminClient();
-      if (adminClient) {
-        const adminRes = await adminClient
-          .from('prenotazioni')
-          .update({ stato, updated_at: new Date().toISOString() })
-          .eq('id', numId)
-          .eq('id_hub', hubId)
-          .select();
-        if (!adminRes.error && adminRes.data && adminRes.data.length > 0) {
-          data = adminRes.data;
-          error = null;
-        }
-      }
+    if (error) throw new Error(error.message);
+    return data && data.length > 0 ? data[0] : null;
+  }
+
+  /**
+   * Spostamento rapido orario/operatore senza toccare gli items
+   */
+  static async reschedule(
+    id: number,
+    hubId: string,
+    tmsInizio: string,
+    tmsFine: string,
+    idProfessionista?: number | null
+  ) {
+    const numId = Number(id);
+    const supabase = await createClient();
+    const updatePayload: PrenotazioneUpdate = {
+      tms_inizio: tmsInizio,
+      tms_fine: tmsFine,
+      updated_at: new Date().toISOString(),
+    };
+
+    if (idProfessionista !== undefined) {
+      updatePayload.id_professionista = idProfessionista;
     }
+
+    const { data, error } = await supabase
+      .from('prenotazioni')
+      .update(updatePayload)
+      .eq('id', numId)
+      .eq('id_hub', hubId)
+      .is('deleted_at', null)
+      .select('id, tms_inizio, tms_fine, id_professionista');
 
     if (error) throw new Error(error.message);
     return data && data.length > 0 ? data[0] : null;
@@ -315,7 +376,8 @@ export class PrenotazioniRepository {
     await supabase
       .from('prenotazioni_items')
       .update({ deleted_at: now, is_active: false })
-      .eq('id_prenotazione', id);
+      .eq('id_prenotazione', id)
+      .eq('id_hub', hubId);
 
     return true;
   }

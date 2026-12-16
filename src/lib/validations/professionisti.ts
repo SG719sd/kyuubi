@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSafeHttpUrlSchema } from './url';
 
 export const professionistaSchema = z.object({
   id_hub: z.string().uuid('ID Hub non valido'),
@@ -9,7 +10,7 @@ export const professionistaSchema = z.object({
     .transform((v) => (v && typeof v === 'string' && v.trim() !== '' ? v.trim() : null)),
   nome: z.string().min(2, 'Il nome deve avere almeno 2 caratteri').max(255),
   ruolo: z.string().max(30).default('collaboratore'),
-  img_url: z.string().url('URL non valido').nullable().optional(),
+  img_url: optionalSafeHttpUrlSchema(500, 'URL immagine non valido (ammessi solo http/https)'),
   note: z.string().max(500).nullable().optional(),
   colore: z.string().max(30).nullable().optional(),
   is_visible: z.boolean().default(true),

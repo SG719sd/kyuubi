@@ -1,7 +1,11 @@
 'use client';
 
 import { useState, useMemo } from 'react';
-import ServizioDrawer from './servizio-drawer';
+import dynamic from 'next/dynamic';
+
+const ServizioDrawer = dynamic(() => import('./servizio-drawer'), {
+  ssr: false,
+});
 import { 
   Search, 
   Plus, 
@@ -308,13 +312,15 @@ export default function ServiziView({
         </div>
       )}
 
-      <ServizioDrawer
-        isOpen={isDrawerOpen}
-        onClose={() => setIsDrawerOpen(false)}
-        hubId={hubId}
-        hubSlug={hubSlug}
-        initialData={selectedServizio}
-      />
+      {isDrawerOpen && (
+        <ServizioDrawer
+          isOpen={isDrawerOpen}
+          onClose={() => setIsDrawerOpen(false)}
+          hubId={hubId}
+          hubSlug={hubSlug}
+          initialData={selectedServizio}
+        />
+      )}
     </div>
   );
 }

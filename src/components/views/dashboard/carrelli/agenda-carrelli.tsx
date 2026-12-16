@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useMemo, useTransition } from 'react';
-import { useRouter } from 'next/navigation';
 import {
   ChevronLeft,
   ChevronRight,
@@ -17,7 +16,7 @@ import {
   UtensilsCrossed,
 } from 'lucide-react';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
-import { upsertPrenotazioneAction } from '@/server/actions/prenotazioni.actions';
+import { reschedulePrenotazioneAction } from '@/server/actions/prenotazioni.actions';
 
 interface Props {
   prenotazioni: PrenotazioneWithDetails[];
@@ -29,6 +28,17 @@ interface Props {
   hubId: string;
   hubSlug: string;
   isAdmin?: boolean;
+  initialWindow?: { start: string; end: string };
+  onRequestFullHistory?: () => void;
+  onBookingRescheduled?: (
+    updated: {
+      id: number;
+      tms_inizio: string;
+      tms_fine: string;
+      id_professionista?: number | null;
+    },
+    rollbackSnapshot?: PrenotazioneWithDetails
+  ) => void;
   onSelectSlot: (slot: {
     date: string;
     time?: string;
@@ -233,10 +243,12 @@ export default function AgendaCarrelli({
   hubId,
   hubSlug,
   isAdmin = true,
+  initialWindow,
+  onRequestFullHistory,
+  onBookingRescheduled,
   onSelectSlot,
   onEditPrenotazione,
 }: Props) {
-  const router = useRouter();
   const [, startTransition] = useTransition();
 
   const [subView, setSubView] = useState<'giorno' | 'settimana'>('giorno');
@@ -257,6 +269,30 @@ export default function AgendaCarrelli({
     }, 60000);
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    if (!initialWindow || !onRequestFullHistory) return;
+    const winStart = new Date(initialWindow.start).getTime();
+    const winEnd = new Date(initialWindow.end).getTime();
+
+    if (subView === 'settimana') {
+      const mon = getMonday(currentDate);
+      const sun = new Date(mon);
+      sun.setDate(mon.getDate() + 6);
+      sun.setHours(23, 59, 59, 999);
+      if (mon.getTime() < winStart || sun.getTime() > winEnd) {
+        onRequestFullHistory();
+      }
+    } else {
+      const dayStart = new Date(currentDate);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(currentDate);
+      dayEnd.setHours(23, 59, 59, 999);
+      if (dayStart.getTime() < winStart || dayEnd.getTime() > winEnd) {
+        onRequestFullHistory();
+      }
+    }
+  }, [currentDate, subView, initialWindow, onRequestFullHistory]);
 
   const todayStr = useMemo(() => getBookingLocalDate(new Date()), []);
   const currentDateStr = getBookingLocalDate(currentDate);
@@ -362,49 +398,62 @@ export default function AgendaCarrelli({
 
     if (!draggedBooking) return;
 
-    const bookingId = draggedBooking.id;
+    const snapshot = draggedBooking;
+    const bookingId = snapshot.id;
     const [h, m] = time.split(':').map(Number);
     const newStart = new Date(`${date}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`);
+    const durationMin = Math.max(getBookingDurationMinutes(snapshot), 15);
+    const newEnd = new Date(newStart.getTime() + durationMin * 60000);
 
     setMoveNotice(null);
+    setDraggedBooking(null);
+
+    onBookingRescheduled?.({
+      id: bookingId,
+      tms_inizio: newStart.toISOString(),
+      tms_fine: newEnd.toISOString(),
+      ...(staffId !== undefined ? { id_professionista: staffId } : {}),
+    });
 
     startTransition(async () => {
-      const payload = {
-        id: bookingId,
-        id_hub: hubId,
-        id_professionista: staffId !== undefined ? staffId : draggedBooking.id_professionista,
-        id_rubrica: draggedBooking.id_rubrica,
-        titolo: draggedBooking.titolo,
-        note: draggedBooking.note,
-        stato: draggedBooking.stato,
-        agenda: true,
-        ordini: true,
-        tms_inizio: newStart.toISOString(),
-        items: (draggedBooking.items || []).map((it) => ({
-          id_item: it.id_item,
-          tipo: it.tipo || 'prodotto',
-          quantita: it.quantita || 1,
-          prezzo: it.prezzo || 0,
-          tempo_minuti: it.tempo_minuti || 10,
-          note: it.note || null,
-        })),
-      };
-
-      const res = await upsertPrenotazioneAction(payload as any, hubSlug);
-      if (res.success) {
+      const res = await reschedulePrenotazioneAction(
+        {
+          id: bookingId,
+          id_hub: hubId,
+          ...(staffId !== undefined ? { id_professionista: staffId } : {}),
+          tms_inizio: newStart.toISOString(),
+        },
+        hubSlug
+      );
+      if (res.success && res.data) {
+        onBookingRescheduled?.({
+          id: bookingId,
+          tms_inizio: res.data.tms_inizio || newStart.toISOString(),
+          tms_fine: res.data.tms_fine || newEnd.toISOString(),
+          ...(staffId !== undefined
+            ? { id_professionista: res.data.id_professionista ?? staffId }
+            : {}),
+        });
         setMoveNotice({
           type: 'success',
           message: `Carrello spostato al ${date} ore ${time}!`,
         });
         setTimeout(() => setMoveNotice(null), 4000);
-        router.refresh();
       } else {
+        onBookingRescheduled?.(
+          {
+            id: bookingId,
+            tms_inizio: snapshot.tms_inizio || newStart.toISOString(),
+            tms_fine: snapshot.tms_fine || newEnd.toISOString(),
+            id_professionista: snapshot.id_professionista,
+          },
+          snapshot
+        );
         setMoveNotice({
           type: 'error',
           message: res.error || 'Errore durante lo spostamento del carrello',
         });
       }
-      setDraggedBooking(null);
     });
   };
 
@@ -610,7 +659,8 @@ export default function AgendaCarrelli({
               {openUntimedCarrelli.map((carrello) => {
                 const prods = carrello.items?.filter((i) => i.tipo === 'prodotto') || [];
                 const dishes = carrello.items?.filter((i) => i.tipo === 'piatto') || [];
-                const tot = carrello.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                const itemsSum = carrello.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                const tot = carrello.totale !== null && carrello.totale !== undefined ? Number(carrello.totale) : itemsSum;
 
                 return (
                   <div
@@ -805,7 +855,8 @@ export default function AgendaCarrelli({
                       const item = pos.booking;
                       const prodItems = item.items?.filter((i) => i.tipo === 'prodotto') || [];
                       const dishItems = item.items?.filter((i) => i.tipo === 'piatto') || [];
-                      const tot = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const itemsSum = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const tot = item.totale !== null && item.totale !== undefined ? Number(item.totale) : itemsSum;
 
                       const widthPercent = 100 / pos.totalLanes;
                       const leftPercent = pos.lane * widthPercent;
@@ -940,7 +991,8 @@ export default function AgendaCarrelli({
 
                     {positioned.map((pos) => {
                       const item = pos.booking;
-                      const tot = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const itemsSum = item.items?.reduce((acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1), 0) || 0;
+                      const tot = item.totale !== null && item.totale !== undefined ? Number(item.totale) : itemsSum;
                       const widthPercent = 100 / pos.totalLanes;
                       const leftPercent = pos.lane * widthPercent;
 

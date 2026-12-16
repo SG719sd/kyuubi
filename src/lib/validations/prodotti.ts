@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { optionalSafeHttpUrlSchema } from './url';
 
 export const prodottoSchema = z.object({
   id_hub: z.string().uuid('ID Hub non valido'),
@@ -9,7 +10,7 @@ export const prodottoSchema = z.object({
   categoria: z.string().max(100).nullable().optional(),
   titolo: z.string().min(1, 'Il titolo è obbligatorio').max(150, 'Il titolo non può superare 150 caratteri'),
   descrizione: z.string().max(1000).nullable().optional(),
-  immagine: z.string().url('URL immagine non valido').max(500).nullable().optional().or(z.literal('')),
+  immagine: optionalSafeHttpUrlSchema(500, 'URL immagine non valido (ammessi solo http/https)'),
   prezzo_nuovo: z.number().min(0).default(0),
   prezzo_usato: z.number().min(0).default(0),
   prezzo_fornitore: z.number().min(0).default(0),

@@ -1,5 +1,6 @@
 import { HubInfoRepository } from '../repositories/hub-info.repository';
 import { StorageService } from './storage.service';
+import { isSafeHttpUrl } from '@/lib/validations/url';
 import {
   UpdateHubGeneralInput,
   UpdateHubBillingInput,
@@ -41,10 +42,14 @@ export class HubInfoService {
   }
 
   static async updateLogo(hubId: string, logoUrl: string | null) {
+    const formattedUrl = logoUrl && logoUrl.trim() ? logoUrl.trim() : null;
+    if (formattedUrl && !isSafeHttpUrl(formattedUrl)) {
+      throw new Error('URL logo non valido (ammessi solo http/https)');
+    }
     const hub = await HubInfoRepository.getHubById(hubId);
-    const updated = await HubInfoRepository.updateHub(hubId, { logo_url: logoUrl });
-    if (hub?.logo_url && hub.logo_url !== logoUrl) {
-      StorageService.cleanupOldMedia(hub.logo_url, logoUrl);
+    const updated = await HubInfoRepository.updateHub(hubId, { logo_url: formattedUrl });
+    if (hub?.logo_url && hub.logo_url !== formattedUrl) {
+      StorageService.cleanupOldMedia(hub.logo_url, formattedUrl);
     }
     return updated;
   }
