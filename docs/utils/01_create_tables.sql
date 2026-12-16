@@ -1,14 +1,15 @@
 -- ==============================================================================
--- 01_TABLES.SQL: TABELLE DDL, CHIAVI PRIMARIE, FOREIGN KEYS, CHECK E INDICI
--- Database: PostgreSQL 15+ / Supabase
--- Sistema: Kyuubi Hub Manager & EazyHubs Platform
+-- 01_CREATE_TABLES.SQL: CREAZIONE COMPLETA TABELLE, VINCOLI, ESTENSIONI E INDICI
+-- Database: PostgreSQL 15+ / Supabase (Condiviso App Admin + App Clienti)
 -- ==============================================================================
 
--- 1. Estensioni PostgreSQL
+-- 1. Estensioni PostgreSQL richieste
 create extension if not exists "uuid-ossp";
 create extension if not exists "pgcrypto";
+create extension if not exists "btree_gist";
+create extension if not exists "pg_trgm";
 
--- 2. Tabella Utenti (Sincronizzata con Supabase auth.users)
+-- 2. Tabella Utenti (Sincronizzata con Supabase auth.users; telefono opzionale alla registrazione)
 create table if not exists public.users (
     id uuid not null,
     email text not null,
@@ -51,6 +52,7 @@ create table if not exists public.hubs (
     cap text null,
     provincia text null,
     logo_url text null,
+    banner_url text null,
     sito_web text null,
     links jsonb null default '{}'::jsonb,
     orari_apertura text null,
@@ -144,8 +146,12 @@ create table if not exists public.professionisti (
 
 create index if not exists idx_professionisti_hub on public.professionisti using btree (id_hub);
 create index if not exists idx_professionisti_user on public.professionisti using btree (id_user);
+-- Indice membership condiviso (Admin + RLS)
+create index if not exists idx_professionisti_hub_user_active
+    on public.professionisti (id_hub, id_user)
+    where deleted_at is null and is_active = true;
 
--- 6. Tabella Consensi Normativi e Firma Digitale (GDPR & Audit Log con IP Address)
+-- 6. Tabella Consensi Normativi e Firma Digitale (GDPR & Audit Log)
 create table if not exists public.consensi_autorizzazioni (
     id serial not null,
     id_user uuid not null,
@@ -166,6 +172,8 @@ create table if not exists public.consensi_autorizzazioni (
 
 create index if not exists idx_consensi_user on public.consensi_autorizzazioni using btree (id_user);
 create index if not exists idx_consensi_hub on public.consensi_autorizzazioni using btree (id_hub);
+create index if not exists idx_consensi_user_hub_tipo
+    on public.consensi_autorizzazioni (id_user, id_hub, tipo_consenso, stato);
 
 -- 7. Tabella Servizi (Listino Prestazioni e Trattamenti)
 create table if not exists public.servizi (
@@ -203,7 +211,12 @@ create table if not exists public.servizi (
 );
 
 create index if not exists idx_servizi_hub on public.servizi using btree (id_hub);
-create index if not exists idx_servizi_hub_active on public.servizi using btree (id_hub, is_active) where (deleted_at is null);
+create index if not exists idx_servizi_hub_active
+    on public.servizi (id_hub, titolo)
+    where deleted_at is null;
+create index if not exists idx_servizi_hub_pubblico_active
+    on public.servizi (id_hub, is_active, pubblico, ordine)
+    where deleted_at is null;
 
 -- 8. Tabella Prodotti (Magazzino, Scorte e Prezzi)
 create table if not exists public.prodotti (
@@ -253,6 +266,9 @@ create table if not exists public.prodotti (
 
 create index if not exists idx_prodotti_hub on public.prodotti using btree (id_hub);
 create index if not exists idx_prodotti_barcode on public.prodotti using btree (codice_a_barre);
+create index if not exists idx_prodotti_hub_active
+    on public.prodotti (id_hub, titolo)
+    where deleted_at is null;
 
 -- 9. Tabella Piatti (Menu Digitale, Ristorazione e Allergeni)
 create table if not exists public.piatti (
@@ -292,8 +308,11 @@ create table if not exists public.piatti (
 );
 
 create index if not exists idx_piatti_hub on public.piatti using btree (id_hub);
+create index if not exists idx_piatti_hub_active
+    on public.piatti (id_hub, titolo)
+    where deleted_at is null;
 
--- 10. Tabella Rubrica (Anagrafiche Clienti & Fornitori)
+-- 10. Tabella Rubrica (Anagrafiche Clienti & Fornitori per Hub)
 create table if not exists public.rubrica (
     id serial not null,
     id_hub uuid not null,
@@ -321,6 +340,25 @@ create table if not exists public.rubrica (
 
 create index if not exists idx_rubrica_hub on public.rubrica using btree (id_hub);
 create index if not exists idx_rubrica_user on public.rubrica using btree (id_user);
+create index if not exists idx_rubrica_hub_user_active
+    on public.rubrica (id_hub, id_user)
+    where deleted_at is null and id_user is not null;
+create index if not exists idx_rubrica_hub_email
+    on public.rubrica (id_hub, lower(email))
+    where deleted_at is null and email is not null;
+create index if not exists idx_rubrica_hub_telefono
+    on public.rubrica (id_hub, telefono)
+    where deleted_at is null and telefono is not null;
+
+-- Ordinamento deterministico paginato e ricerca testuale Rubrica (pg_trgm)
+create index if not exists idx_rubrica_hub_nome_id
+    on public.rubrica (id_hub, nome, id)
+    where deleted_at is null;
+
+create index if not exists idx_rubrica_search_trgm
+    on public.rubrica using gin (
+        (coalesce(nome, '') || ' ' || coalesce(cognome, '') || ' ' || coalesce(telefono, '') || ' ' || coalesce(email, '')) gin_trgm_ops
+    );
 
 -- 11. Tabella Abilitazioni & Override Servizi per Professionista
 create table if not exists public.professionisti_servizi (
@@ -405,7 +443,38 @@ create table if not exists public.prenotazioni (
 create index if not exists idx_prenotazioni_hub on public.prenotazioni using btree (id_hub);
 create index if not exists idx_prenotazioni_user on public.prenotazioni using btree (id_user);
 create index if not exists idx_prenotazioni_rubrica on public.prenotazioni using btree (id_rubrica);
-create index if not exists idx_prenotazioni_agenda_lookup on public.prenotazioni using btree (id_hub, id_professionista, tms_inizio, tms_fine) where (deleted_at is null and stato <> 'cancellata'::text);
+create index if not exists idx_prenotazioni_agenda_lookup
+    on public.prenotazioni using btree (id_hub, id_professionista, tms_inizio, tms_fine)
+    where (deleted_at is null and stato <> 'cancellata'::text);
+
+-- Indici condivisi Admin + Clienti su public.prenotazioni
+create index if not exists idx_prenotazioni_hub_window
+    on public.prenotazioni (id_hub, tms_inizio desc)
+    where deleted_at is null;
+
+create index if not exists idx_prenotazioni_hub_ordini_stato
+    on public.prenotazioni (id_hub, ordini, stato, tms_inizio desc)
+    where deleted_at is null;
+
+create index if not exists idx_prenotazioni_hub_rubrica
+    on public.prenotazioni (id_hub, id_rubrica, tms_inizio desc)
+    where deleted_at is null and id_rubrica is not null;
+
+create index if not exists idx_prenotazioni_hub_user
+    on public.prenotazioni (id_hub, id_user, tms_inizio desc)
+    where deleted_at is null and id_user is not null;
+
+-- Vincolo di esclusione atomico anti double-booking (slot sovrapposti sullo stesso professionista)
+alter table public.prenotazioni
+    drop constraint if exists excl_prenotazioni_no_overlap;
+alter table public.prenotazioni
+    add constraint excl_prenotazioni_no_overlap
+    exclude using gist (
+        id_hub with =,
+        id_professionista with =,
+        tstzrange(tms_inizio, tms_fine, '[)') with &&
+    )
+    where (deleted_at is null and stato <> 'cancellata'::text and id_professionista is not null);
 
 -- 14. Tabella Dettagli Prenotazioni / Carrello Items
 create table if not exists public.prenotazioni_items (
@@ -435,7 +504,8 @@ create table if not exists public.prenotazioni_items (
 );
 
 create index if not exists idx_pr_items_hub on public.prenotazioni_items using btree (id_hub);
-create index if not exists idx_pr_items_prenotazione on public.prenotazioni_items using btree (id_prenotazione);
+create index if not exists idx_prenotazioni_items_prenotazione
+    on public.prenotazioni_items (id_prenotazione);
 
 -- 15. Tabella Configurazioni Lookups & Dropdowns
 create table if not exists public.lookup_options (

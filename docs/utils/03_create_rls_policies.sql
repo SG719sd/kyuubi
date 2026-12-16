@@ -1,10 +1,9 @@
 -- ==============================================================================
--- 03_RLS_POLICIES.SQL: ROW LEVEL SECURITY (RLS) POLICIES & AUTORIZZAZIONI
--- Database: PostgreSQL 15+ / Supabase
--- Sistema: Kyuubi Hub Manager & EazyHubs Platform
+-- 03_CREATE_RLS_POLICIES.SQL: ABILITAZIONE RLS & POLICY DI SICUREZZA
+-- Database: PostgreSQL 15+ / Supabase (Condiviso App Admin + App Clienti)
 -- ==============================================================================
 
--- 1. Abilitazione RLS su tutte le tabelle
+-- 1. Abilitazione Row Level Security su tutte le 14 tabelle
 alter table public.users enable row level security;
 alter table public.hubs enable row level security;
 alter table public.hub_billing_info enable row level security;
@@ -34,22 +33,18 @@ create policy "Users can update their own profile" on public.users
 -- ==============================================================================
 -- 3. POLICIES PER TABELLA HUBS
 -- ==============================================================================
--- Visualizzazione per membri autorizzati
 drop policy if exists "Hub members can select hub" on public.hubs;
 create policy "Hub members can select hub" on public.hubs
     for select using (public.is_hub_member(id));
 
--- Visualizzazione pubblica per portale EazyHubs
 drop policy if exists "Public can view active hubs" on public.hubs;
 create policy "Public can view active hubs" on public.hubs
     for select using (is_visible = true and is_active = true and deleted_at is null);
 
--- Creazione nuovo Hub
 drop policy if exists "Authenticated users can create hubs" on public.hubs;
 create policy "Authenticated users can create hubs" on public.hubs
     for insert with check (auth.uid() = id_user);
 
--- Modifica e Cancellazione riservata agli Hub Admin / Titolari
 drop policy if exists "Hub admins can update hub" on public.hubs;
 create policy "Hub admins can update hub" on public.hubs
     for update using (public.is_hub_admin(id)) with check (public.is_hub_admin(id));
@@ -82,7 +77,7 @@ create policy "Hub admins can delete billing" on public.hub_billing_info
 -- ==============================================================================
 drop policy if exists "Hub members can view professionisti" on public.professionisti;
 create policy "Hub members can view professionisti" on public.professionisti
-    for select using (public.is_hub_member(id_hub) or is_visible = true);
+    for select using (public.is_hub_member(id_hub) or (is_visible = true and is_active = true and deleted_at is null));
 
 drop policy if exists "Hub admins can manage professionisti" on public.professionisti;
 create policy "Hub admins can manage professionisti" on public.professionisti
@@ -96,6 +91,10 @@ drop policy if exists "Users can view and insert their own consensi" on public.c
 create policy "Users can view and insert their own consensi" on public.consensi_autorizzazioni
     for all using (id_user = auth.uid())
     with check (id_user = auth.uid());
+
+drop policy if exists "Hub admins can view hub consensi" on public.consensi_autorizzazioni;
+create policy "Hub admins can view hub consensi" on public.consensi_autorizzazioni
+    for select using (id_hub is not null and public.is_hub_admin(id_hub));
 
 -- ==============================================================================
 -- 7. POLICIES PER TABELLA SERVIZI
@@ -146,21 +145,28 @@ create policy "Hub admins can manage piatti" on public.piatti
     with check (public.is_hub_admin(id_hub));
 
 -- ==============================================================================
--- 10. POLICIES PER TABELLA RUBRICA
+-- 10. POLICIES PER TABELLA RUBRICA (Privacy GDPR per Hub + Scheda Propria)
 -- ==============================================================================
+drop policy if exists "Users can view own rubrica" on public.rubrica;
+create policy "Users can view own rubrica" on public.rubrica
+    for select using (id_user = auth.uid() and deleted_at is null);
+
 drop policy if exists "Hub members can view rubrica" on public.rubrica;
 create policy "Hub members can view rubrica" on public.rubrica
     for select using (public.is_hub_member(id_hub));
 
 drop policy if exists "Hub admins can manage rubrica" on public.rubrica;
-drop policy if exists "Hub members can manage rubrica" on public.rubrica;
-create policy "Hub members can manage rubrica" on public.rubrica
-    for all using (public.is_hub_member(id_hub))
-    with check (public.is_hub_member(id_hub));
+create policy "Hub admins can manage rubrica" on public.rubrica
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
 
 -- ==============================================================================
 -- 11. POLICIES PER TABELLA PROFESSIONISTI SERVIZI
 -- ==============================================================================
+drop policy if exists "Public can view prof_servizi" on public.professionisti_servizi;
+create policy "Public can view prof_servizi" on public.professionisti_servizi
+    for select using (true);
+
 drop policy if exists "Hub members can view prof_servizi" on public.professionisti_servizi;
 create policy "Hub members can view prof_servizi" on public.professionisti_servizi
     for select using (public.is_hub_member(id_hub));
@@ -193,19 +199,45 @@ drop policy if exists "Users can view own prenotazioni" on public.prenotazioni;
 create policy "Users can view own prenotazioni" on public.prenotazioni
     for select using (id_user = auth.uid());
 
+drop policy if exists "Users can create own prenotazioni" on public.prenotazioni;
+create policy "Users can create own prenotazioni" on public.prenotazioni
+    for insert with check (id_user = auth.uid());
+
+drop policy if exists "Users can update own prenotazioni" on public.prenotazioni;
+create policy "Users can update own prenotazioni" on public.prenotazioni
+    for update using (id_user = auth.uid()) with check (id_user = auth.uid());
+
 drop policy if exists "Hub admins can manage all prenotazioni" on public.prenotazioni;
-create policy "Hub members can manage all prenotazioni" on public.prenotazioni
-    for all using (public.is_hub_member(id_hub))
-    with check (public.is_hub_member(id_hub));
+create policy "Hub admins can manage all prenotazioni" on public.prenotazioni
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
+
+drop policy if exists "Users can view own prenotazioni items" on public.prenotazioni_items;
+create policy "Users can view own prenotazioni items" on public.prenotazioni_items
+    for select using (
+        exists (
+            select 1 from public.prenotazioni p
+            where p.id = id_prenotazione and p.id_user = auth.uid()
+        )
+    );
+
+drop policy if exists "Users can insert own prenotazioni items" on public.prenotazioni_items;
+create policy "Users can insert own prenotazioni items" on public.prenotazioni_items
+    for insert with check (
+        exists (
+            select 1 from public.prenotazioni p
+            where p.id = id_prenotazione and p.id_user = auth.uid()
+        )
+    );
 
 drop policy if exists "Hub members can view prenotazioni items" on public.prenotazioni_items;
 create policy "Hub members can view prenotazioni items" on public.prenotazioni_items
     for select using (public.is_hub_member(id_hub));
 
 drop policy if exists "Hub admins can manage prenotazioni items" on public.prenotazioni_items;
-create policy "Hub members can manage prenotazioni items" on public.prenotazioni_items
-    for all using (public.is_hub_member(id_hub))
-    with check (public.is_hub_member(id_hub));
+create policy "Hub admins can manage prenotazioni items" on public.prenotazioni_items
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
 
 -- ==============================================================================
 -- 14. POLICIES PER TABELLA LOOKUP OPTIONS
