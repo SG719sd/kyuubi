@@ -29,3 +29,35 @@ export const prodottoSchema = z.object({
 });
 
 export type ProdottoInput = z.infer<typeof prodottoSchema>;
+
+export interface ProdottoItem {
+  id: number;
+  id_hub: string;
+  sku?: string | null;
+  codice_a_barre?: string | null;
+  azienda_produttrice?: string | null;
+  brand?: string | null;
+  categoria?: string | null;
+  titolo: string;
+  descrizione?: string | null;
+  immagine?: string | null;
+  prezzo_nuovo: number;
+  prezzo_usato: number;
+  prezzo_fornitore: number;
+  prezzo_listino: number;
+  aliquota_iva: number;
+  ordine: number;
+  quantita_nuovo?: number;
+  quantita_usato?: number;
+  quantita_alert?: number;
+  posizione_magazzino?: string | null;
+  tempo_minuti?: number;
+  pubblico?: boolean | null;
+  prenotabile?: boolean | null;
+  is_active?: boolean | null;
+  note?: string | null;
+  preferito?: boolean | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}

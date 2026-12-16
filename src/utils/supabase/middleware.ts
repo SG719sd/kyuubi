@@ -28,8 +28,8 @@ export async function updateSession(request: NextRequest) {
     return supabaseResponse;
   }
 
-  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://memjlrhljifrwjqyymil.supabase.co';
-  const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || 'placeholder-anon-key';
+  const supabaseUrl = process.env.SUPABASE_URL || 'https://memjlrhljifrwjqyymil.supabase.co';
+  const supabaseKey = process.env.SUPABASE_ANON_KEY || 'placeholder-anon-key';
 
   let user = null;
   let supabase: ReturnType<typeof createServerClient<Database>> | null = null;

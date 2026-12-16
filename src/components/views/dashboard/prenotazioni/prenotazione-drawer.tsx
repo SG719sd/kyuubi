@@ -1270,7 +1270,7 @@ export default function PrenotazioneDrawer({
                     <span>Servizi ({availableServizi.length})</span>
                   </button>
 
-                  <button
+                  {/* <button
                     type="button"
                     onClick={() => {
                       setCatalogTab('piatto');
@@ -1300,7 +1300,7 @@ export default function PrenotazioneDrawer({
                   >
                     <ShoppingBag className="w-3 h-3" />
                     <span>Carrello Prodotti ({prodotti?.length || 0})</span>
-                  </button>
+                  </button> */}
                 </div>
 
                 {/* Ricerca e Aggiunta Rapida Elementi */}

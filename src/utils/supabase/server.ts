@@ -11,8 +11,8 @@ export const createClient = cache(async () => {
   const cookieStore = await cookies();
 
   return createServerClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || FALLBACK_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || FALLBACK_SUPABASE_KEY,
+    process.env.SUPABASE_URL || FALLBACK_SUPABASE_URL,
+    process.env.SUPABASE_ANON_KEY || FALLBACK_SUPABASE_KEY,
     {
       cookies: {
         getAll() {
@@ -48,7 +48,7 @@ export function createAdminClient() {
   if (!serviceKey) return null;
 
   return createSupabaseClient<Database>(
-    process.env.NEXT_PUBLIC_SUPABASE_URL || FALLBACK_SUPABASE_URL,
+    process.env.SUPABASE_URL || FALLBACK_SUPABASE_URL,
     serviceKey,
     {
       auth: {

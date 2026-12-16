@@ -1,4 +1,4 @@
--- ==============================================================================
+.-- ==============================================================================
 -- 00_MASTER_SCHEMA.SQL: MASTER SCHEMA COMPLETO (DDL + TRIGGERS + RLS + SEED)
 -- Database: PostgreSQL 15+ / Supabase
 -- Sistema: Kyuubi Hub Manager & EazyHubs Platform

@@ -21,6 +21,8 @@ import {
   Settings,
   BookUser,
   ArrowRight,
+  Receipt,
+  ShoppingCart,
 } from "lucide-react";
 import { HubShareActions } from "@/server/actions/hub-share-actions";
 
@@ -54,109 +56,114 @@ export default async function HubLandingPage({ params }: HubLandingPageProps) {
     professionista?.admin || professionista?.ruolo?.toLowerCase() === "admin",
   );
 
-  const managementModules = [
-    {
-      title: "Prenotazioni per i Servizi",
-      description:
-        "Consulta l'agenda appuntamenti, orari operatori e disponibilità servizi.",
-      href: `/dashboard/hubs/${hub.slug}/prenotazioni`,
-      icon: CalendarCheck,
-      color: "text-emerald-600 dark:text-emerald-400",
-      bg: "bg-emerald-500/10",
-      borderHover: "hover:border-emerald-500/50",
-      disabled: false,
-    },
-    {
-      title: "Comande per i Piatti",
-      description:
-        "Gestisci comande sala e asporto, pre-prenotazione piatti e stato cucina.",
-      href: `/dashboard/hubs/${hub.slug}/comande`,
-      icon: UtensilsCrossed,
-      color: "text-rose-600 dark:text-rose-400",
-      bg: "bg-rose-500/10",
-      borderHover: "hover:border-rose-500/50",
-      disabled: false,
-    },
-    {
-      title: "Carrelli per i Prodotti",
-      description:
-        "Ordini d'acquisto prodotti, pre-prenotazione articoli e ritiro al banco.",
-      href: `/dashboard/hubs/${hub.slug}/carrelli`,
-      icon: ShoppingBag,
-      color: "text-amber-600 dark:text-amber-400",
-      bg: "bg-amber-500/10",
-      borderHover: "hover:border-amber-500/50",
-      disabled: false,
-    },
-    {
-      title: "Catalogo Servizi",
-      description:
-        "Gestisci i servizi offerti ai clienti, listini prezzi e durate.",
-      href: `/dashboard/hubs/${hub.slug}/servizi`,
-      icon: Briefcase,
-      color: "text-indigo-600 dark:text-indigo-400",
-      bg: "bg-indigo-500/10",
-      borderHover: "hover:border-indigo-500/50",
-      disabled: false,
-    },
-    {
-      title: "Menu & Piatti",
-      description:
-        "Crea il menu digitale, lista allergeni e variazioni piatti.",
-      href: `/dashboard/hubs/${hub.slug}/piatti`,
-      icon: UtensilsCrossed,
-      color: "text-rose-600 dark:text-rose-400",
-      bg: "bg-rose-500/10",
-      borderHover: "hover:border-rose-500/50",
-      disabled: false,
-    },
-    {
-      title: "Catalogo Prodotti",
-      description:
-        "Catalogo prodotti in vendita, giacenze di magazzino e categorie.",
-      href: `/dashboard/hubs/${hub.slug}/prodotti`,
-      icon: ShoppingBag,
-      color: "text-amber-600 dark:text-amber-400",
-      bg: "bg-amber-500/10",
-      borderHover: "hover:border-amber-500/50",
-      disabled: false,
-    },
-    {
-      title: "Rubrica Clienti",
-      description:
-        "Gestisci i contatti e i dati dei clienti salvati in locale.",
-      href: `/dashboard/hubs/${hub.slug}/rubrica`,
-      icon: BookUser,
-      color: "text-teal-600 dark:text-teal-400",
-      bg: "bg-teal-500/10",
-      borderHover: "hover:border-teal-500/50",
-      disabled: false,
-    },
-    {
-      title: "Team & Membri",
-      description:
-        "Gestisci lo staff, i ruoli e i permessi di accesso per questo Hub.",
-      href: `/dashboard/hubs/${hub.slug}/professionisti`,
-      icon: Users,
-      color: "text-purple-600 dark:text-purple-400",
-      bg: "bg-purple-500/10",
-      borderHover: "hover:border-purple-500/50",
-      disabled: false,
-    },
-    {
-      title: "Gestione Hub",
-      description:
-        "Configura orari di apertura, listini personalizzati dello staff e profilo dell'Hub.",
-      href: `/dashboard/hubs/${hub.slug}/gestione`,
-      icon: Settings,
-      color: "text-slate-600 dark:text-slate-300",
-      bg: "bg-slate-500/10",
-      borderHover: "hover:border-indigo-500/50",
-      disabled: false,
-    },
-  ];
-
+const managementModules = [
+  {
+    title: "Catalogo Servizi",
+    description:
+      "Gestisci i servizi offerti ai clienti, listini prezzi e durate.",
+    href: `/dashboard/hubs/${hub.slug}/servizi`,
+    icon: Briefcase,
+    color: "text-indigo-600 dark:text-indigo-400",
+    bg: "bg-indigo-500/10",
+    borderHover: "hover:border-indigo-500/50",
+    disabled: false,
+  },
+  {
+    title: "Menu & Piatti",
+    description:
+      "Crea il menu digitale, lista allergeni e variazioni piatti.",
+    href: `/dashboard/hubs/${hub.slug}/piatti`,
+    icon: UtensilsCrossed,
+    color: "text-rose-600 dark:text-rose-400",
+    bg: "bg-rose-500/10",
+    borderHover: "hover:border-rose-500/50",
+    disabled: false,
+  },
+  {
+    title: "Catalogo Prodotti",
+    description:
+      "Catalogo prodotti in vendita, giacenze di magazzino e categorie.",
+    href: `/dashboard/hubs/${hub.slug}/prodotti`,
+    icon: ShoppingBag,
+    color: "text-amber-600 dark:text-amber-400",
+    bg: "bg-amber-500/10",
+    borderHover: "hover:border-amber-500/50",
+    disabled: false,
+  },
+];
+const management2Modules = [
+  {
+    title: "Prenotazioni per i Servizi",
+    description:
+      "Consulta l'agenda appuntamenti, orari operatori e disponibilità servizi.",
+    href: `/dashboard/hubs/${hub.slug}/prenotazioni`,
+    icon: CalendarCheck,
+    color: "text-emerald-600 dark:text-emerald-400",
+    bg: "bg-emerald-500/10",
+    borderHover: "hover:border-emerald-500/50",
+    disabled: false,
+  },
+  {
+    title: "Comande per i Piatti",
+    description:
+      "Gestisci comande sala e asporto, pre-prenotazione piatti e stato cucina.",
+    href: `/dashboard/hubs/${hub.slug}/comande`,
+    icon: Receipt, // Modificato da UtensilsCrossed
+    color: "text-rose-600 dark:text-rose-400",
+    bg: "bg-rose-500/10",
+    borderHover: "hover:border-rose-500/50",
+    disabled: false,
+  },
+  {
+    title: "Carrelli per i Prodotti",
+    description:
+      "Ordini d'acquisto prodotti, pre-prenotazione articoli e ritiro al banco.",
+    href: `/dashboard/hubs/${hub.slug}/carrelli`,
+    icon: ShoppingCart, // Modificato da ShoppingBag
+    color: "text-amber-600 dark:text-amber-400",
+    bg: "bg-amber-500/10",
+    borderHover: "hover:border-amber-500/50",
+    disabled: false,
+  },
+];
+const management3Modules = [
+  {
+    title: "Rubrica Clienti",
+    description:
+      "Gestisci i contatti e i dati dei clienti salvati in locale.",
+    href: `/dashboard/hubs/${hub.slug}/rubrica`,
+    icon: BookUser,
+    color: "text-teal-600 dark:text-teal-400",
+    bg: "bg-teal-500/10",
+    borderHover: "hover:border-teal-500/50",
+    disabled: false,
+  },
+  {
+    title: "Team & Membri",
+    description:
+      "Gestisci lo staff, i ruoli e i permessi di accesso per questo Hub.",
+    href: `/dashboard/hubs/${hub.slug}/professionisti`,
+    icon: Users,
+    color: "text-purple-600 dark:text-purple-400",
+    bg: "bg-purple-500/10",
+    borderHover: "hover:border-purple-500/50",
+    disabled: false,
+  },
+  {
+    title: "Gestione Hub",
+    description:
+      "Configura orari di apertura, listini personalizzati dello staff e profilo dell'Hub.",
+    href: `/dashboard/hubs/${hub.slug}/gestione`,
+    icon: Settings,
+    color: "text-slate-600 dark:text-slate-300",
+    bg: "bg-slate-500/10",
+    borderHover: "hover:border-indigo-500/50",
+    disabled: false,
+  },
+];
   const enabledModules = managementModules.filter((module) => !module.disabled);
+  const enabled2Modules = management2Modules.filter((module) => !module.disabled);
+  const enabled3Modules = management3Modules.filter((module) => !module.disabled);
 
   return (
     <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-8">
@@ -271,7 +278,7 @@ export default async function HubLandingPage({ params }: HubLandingPageProps) {
       <section className="space-y-4">
         <div className="flex items-center justify-between">
           <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
-            Pannelli di Gestione
+            Gestione Magazzino
           </h2>
           <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
             {enabledModules.length} Moduli attivi
@@ -280,6 +287,115 @@ export default async function HubLandingPage({ params }: HubLandingPageProps) {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
           {enabledModules.map((module) => {
+            const Icon = module.icon;
+            const cardClassName = `group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 transition-all duration-300 flex flex-col justify-between space-y-6 relative overflow-hidden ${module.borderHover} hover:-translate-y-1 hover:shadow-lg shadow-xs`;
+
+            const cardContent = (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div
+                    className={`w-12 h-12 rounded-2xl ${module.bg} ${module.color} flex items-center justify-center transition-transform group-hover:scale-110`}
+                  >
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <div
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-500 transition-all group-hover:bg-indigo-600 group-hover:text-white"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </div>
+                </div>
+
+                <h3
+                  className="text-lg font-bold text-slate-900 dark:text-white mb-1.5 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                >
+                  {module.title}
+                </h3>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {module.description}
+                </p>
+              </div>
+            );
+
+            return (
+              <Link
+                key={module.title}
+                href={module.href}
+                className={cardClassName}
+              >
+                {cardContent}
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+      {/* MODULI DI PRENOTAZIONE HUB */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Gestione Prenotazioni
+          </h2>
+          <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+            {enabled2Modules.length} Moduli attivi
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {enabled2Modules.map((module) => {
+            const Icon = module.icon;
+            const cardClassName = `group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 transition-all duration-300 flex flex-col justify-between space-y-6 relative overflow-hidden ${module.borderHover} hover:-translate-y-1 hover:shadow-lg shadow-xs`;
+
+            const cardContent = (
+              <div>
+                <div className="flex items-center justify-between mb-4">
+                  <div
+                    className={`w-12 h-12 rounded-2xl ${module.bg} ${module.color} flex items-center justify-center transition-transform group-hover:scale-110`}
+                  >
+                    <Icon className="w-6 h-6" />
+                  </div>
+                  <div
+                    className="w-8 h-8 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-slate-400 dark:text-slate-500 transition-all group-hover:bg-indigo-600 group-hover:text-white"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </div>
+                </div>
+
+                <h3
+                  className="text-lg font-bold text-slate-900 dark:text-white mb-1.5 transition-colors group-hover:text-indigo-600 dark:group-hover:text-indigo-400"
+                >
+                  {module.title}
+                </h3>
+
+                <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {module.description}
+                </p>
+              </div>
+            );
+
+            return (
+              <Link
+                key={module.title}
+                href={module.href}
+                className={cardClassName}
+              >
+                {cardContent}
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white tracking-tight">
+            Gestione Hub
+          </h2>
+          <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">
+            {enabled3Modules.length} Moduli attivi
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+          {enabled3Modules.map((module) => {
             const Icon = module.icon;
             const cardClassName = `group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-6 transition-all duration-300 flex flex-col justify-between space-y-6 relative overflow-hidden ${module.borderHover} hover:-translate-y-1 hover:shadow-lg shadow-xs`;
 

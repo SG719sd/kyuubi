@@ -30,16 +30,12 @@ export default async function PrenotazioniPage({
     professionistiServizi,
     clienti,
     servizi,
-    prodotti,
-    piatti,
   ] = await Promise.all([
     PrenotazioniService.listPrenotazioni(ctx.hubId),
     ProfessionistiService.listProfessionisti(ctx.hubId),
     ProfessionistiServiziService.listByHub(ctx.hubId),
     RubricaService.listContatti(ctx.hubId),
     ServiziService.listServizi(ctx.hubId),
-    ProdottiService.listProdotti(ctx.hubId),
-    PiattiService.listPiatti(ctx.hubId),
   ]);
 
   return (
@@ -69,8 +65,8 @@ export default async function PrenotazioniPage({
         professionistiServizi={professionistiServizi}
         clienti={clienti}
         servizi={servizi}
-        prodotti={prodotti}
-        piatti={piatti}
+        prodotti={[]}
+        piatti={[]}
         hubId={ctx.hubId}
         hubSlug={slugHub}
         isAdmin={ctx.isAdmin}

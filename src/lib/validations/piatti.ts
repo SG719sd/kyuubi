@@ -23,3 +23,29 @@ export const piattoSchema = z.object({
 });
 
 export type PiattoInput = z.infer<typeof piattoSchema>;
+
+export interface PiattoItem {
+  id: number;
+  id_hub: string;
+  titolo: string;
+  categoria?: string | null;
+  descrizione?: string | null;
+  ingredienti?: string | null;
+  allergeni?: string | null;
+  prezzo: number;
+  aliquota_iva: number;
+  immagine?: string | null;
+  ordine: number;
+  is_vegetariano?: boolean | null;
+  is_vegano?: boolean | null;
+  is_gluten_free?: boolean | null;
+  is_disponibile?: boolean | null;
+  pubblico?: boolean | null;
+  prenotabile?: boolean | null;
+  is_active?: boolean | null;
+  note?: string | null;
+  preferito?: boolean | null;
+  created_at?: string;
+  updated_at?: string;
+  deleted_at?: string | null;
+}

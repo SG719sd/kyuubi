@@ -16,10 +16,16 @@ import {
   ChevronDown,
   Building2,
   Check,
-  Plus
+  Plus,
+  Download
 } from 'lucide-react';
 import Image from 'next/image';
 import { HubRow } from '@/types';
+
+interface BeforeInstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
+}
 
 export function Header({ 
   user, 
@@ -33,15 +39,64 @@ export function Header({
   const [hubsList, setHubsList] = useState<HubRow[]>(userHubs);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
+  // Gestione Prompt Nativo PWA Google
+  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
+  const [isAppInstalled, setIsAppInstalled] = useState(false);
+
   const pathname = usePathname();
 
-  // Rilevamento se l'utente è all'interno di un Hub tramite URL
+  // Rilevamento Hub
   const hubMatch = pathname ? pathname.match(/\/dashboard\/hubs\/([^\/]+)/) : null;
   const currentSlug = hubMatch ? hubMatch[1] : null;
   const isInsideHub = Boolean(currentSlug);
   const isHubHomePage = currentSlug ? pathname === `/dashboard/hubs/${currentSlug}` : false;
 
-  // Sincronizza o recupera gli Hub solo se non forniti dal server
+  useEffect(() => {
+    // Controlla se l'app è già installata
+    if (
+      window.matchMedia('(display-mode: standalone)').matches ||
+      (navigator as unknown as { standalone?: boolean }).standalone
+    ) {
+      setIsAppInstalled(true);
+    }
+
+    const handleBeforeInstallPrompt = (e: Event) => {
+      // Previene il banner di default in basso di Chrome per gestirlo col nostro pulsante
+      e.preventDefault();
+      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    };
+
+    const handleAppInstalled = () => {
+      setIsAppInstalled(true);
+      setDeferredPrompt(null);
+    };
+
+    window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+    window.addEventListener('appinstalled', handleAppInstalled);
+
+    return () => {
+      window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
+      window.removeEventListener('appinstalled', handleAppInstalled);
+    };
+  }, []);
+
+  // CHIAMATA DIRETTA AL POPUP NATIVO GOOGLE
+  const handleInstallClick = async () => {
+    if (!deferredPrompt) {
+      alert("Il browser non ha ancora abilitato l'installazione rapida. Verifica se l'app è già installata o usa il menu del browser (Aggiungi a Schermata Home).");
+      return;
+    }
+
+    // Mostra il popup nativo di Chrome/Android
+    await deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    
+    if (outcome === 'accepted') {
+      setIsAppInstalled(true);
+    }
+    setDeferredPrompt(null);
+  };
+
   useEffect(() => {
     if (Array.isArray(userHubs)) {
       setHubsList(userHubs);
@@ -54,7 +109,6 @@ export function Header({
     }
   }, [userHubs, user]);
 
-  // Chiudi dropdown al click all'esterno
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
@@ -65,7 +119,6 @@ export function Header({
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  // Hub attualmente selezionato
   const currentHub = currentSlug ? hubsList.find((h) => h.slug === currentSlug) : null;
   const currentHubTitle = currentHub?.nome || (currentHub as any)?.titolo || (currentSlug ? currentSlug.replace(/-/g, ' ') : '');
 
@@ -91,7 +144,7 @@ export function Header({
               </span>
             </Link>
 
-            {/* DROPDOWN HUB CHE SI POSSONO VISITARE (DESKTOP) */}
+            {/* DROPDOWN HUB */}
             {user && (
               <div className="relative hidden md:block" ref={dropdownRef}>
                 <button
@@ -111,7 +164,6 @@ export function Header({
                   <ChevronDown className={`w-3 h-3 text-slate-400 transition-transform ${isHubDropdownOpen ? 'rotate-180' : ''}`} />
                 </button>
 
-                {/* MENU A TENDINA HUBS */}
                 {isHubDropdownOpen && (
                   <div className="absolute left-0 mt-2 w-72 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xl py-2 z-50 animate-in fade-in-50 zoom-in-95 duration-100">
                     <div className="px-3 py-1.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
@@ -187,7 +239,7 @@ export function Header({
             )}
           </div>
 
-          {/* CENTRO / AZIONE RAPIDA: BOTTONE "HOME HUB" SE DENTRO UN HUB */}
+          {/* HOME HUB BUTTON */}
           {user && isInsideHub && (
             <div className="flex items-center">
               <Link
@@ -235,13 +287,24 @@ export function Header({
             </nav>
           )}
 
-          {/* CONTROLS (THEME + LOGOUT / HAMBURGER) */}
+          {/* CONTROLS */}
           <div className="flex items-center gap-2.5">
+            {/* TASTO INSTALLA APP DESKTOP */}
+            {!isAppInstalled && (
+              <button
+                onClick={handleInstallClick}
+                className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                title="Installa App"
+              >
+                <Download className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                <span>Installa App</span>
+              </button>
+            )}
+
             <ThemeToggle />
 
             {user && (
               <>
-                {/* LOGOUT BUTTON DESKTOP */}
                 <form action={logoutAction} className="hidden md:block">
                   <button
                     type="submit"
@@ -252,7 +315,6 @@ export function Header({
                   </button>
                 </form>
 
-                {/* HAMBURGER BUTTON MOBILE */}
                 <button
                   onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
                   className="md:hidden p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 transition-all border border-slate-200 dark:border-slate-700/60 cursor-pointer"
@@ -266,11 +328,24 @@ export function Header({
         </div>
       </div>
 
-      {/* MOBILE MENU DROPDOWN */}
+      {/* MOBILE MENU */}
       {user && isMobileMenuOpen && (
         <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 pt-3 pb-6 space-y-3 transition-colors animate-in fade-in-50">
           
-          {/* Se dentro un Hub su mobile */}
+          {/* TASTO INSTALLA APP MOBILE */}
+          {!isAppInstalled && (
+            <button
+              onClick={() => {
+                setIsMobileMenuOpen(false);
+                handleInstallClick();
+              }}
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-sm shadow-xs cursor-pointer"
+            >
+              <Download className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+              <span>Installa App sul Dispositivo</span>
+            </button>
+          )}
+
           {isInsideHub && (
             <Link
               href={`/dashboard/hubs/${currentSlug}`}
@@ -285,7 +360,6 @@ export function Header({
             </Link>
           )}
 
-          {/* Selezione Hubs su mobile */}
           {hubsList.length > 0 && (
             <div className="space-y-1.5 pt-1">
               <div className="text-[11px] font-bold text-slate-400 uppercase tracking-wider px-1">
