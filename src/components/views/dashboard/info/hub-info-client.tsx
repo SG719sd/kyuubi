@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   updateHubGeneralAction,
@@ -47,6 +47,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
     "general",
   );
   const [loading, setLoading] = useState(false);
+  const saveLockRef = useRef(false);
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -92,77 +93,111 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saveLockRef.current) return;
 
+    saveLockRef.current = true;
     setLoading(true);
     setMessage(null);
+    let redirecting = false;
 
-    const res = await updateHubGeneralAction(slugHub, general);
+    try {
+      const res = await updateHubGeneralAction(slugHub, general);
 
-    if (res.success) {
-      setMessage({
-        type: "success",
-        text: "Informazioni generali aggiornate con successo!",
-      });
-      if (res.newSlug && res.newSlug !== slugHub) {
-        router.push(`/dashboard/hubs/${res.newSlug}/gestione/info`);
+      if (res.success) {
+        setMessage({
+          type: "success",
+          text: "Informazioni generali aggiornate con successo!",
+        });
+        if (res.newSlug && res.newSlug !== slugHub) {
+          redirecting = true;
+          router.push(`/dashboard/hubs/${res.newSlug}/gestione/info`);
+        }
+      } else {
+        setMessage({
+          type: "error",
+          text: res.error || "Errore durante il salvataggio",
+        });
       }
-    } else {
+    } catch {
       setMessage({
         type: "error",
-        text: res.error || "Errore durante il salvataggio",
+        text: "Errore imprevisto durante il salvataggio",
       });
+    } finally {
+      if (!redirecting) {
+        saveLockRef.current = false;
+        setLoading(false);
+      }
     }
-    setLoading(false);
   };
 
   const handleSaveBilling = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saveLockRef.current) return;
 
+    saveLockRef.current = true;
     setLoading(true);
     setMessage(null);
 
-    const res = await updateHubBillingAction(slugHub, billing);
+    try {
+      const res = await updateHubBillingAction(slugHub, billing);
 
-    if (res.success) {
-      setMessage({
-        type: "success",
-        text: "Dati di fatturazione aggiornati con successo!",
-      });
-    } else {
+      if (res.success) {
+        setMessage({
+          type: "success",
+          text: "Dati di fatturazione aggiornati con successo!",
+        });
+      } else {
+        setMessage({
+          type: "error",
+          text: res.error || "Errore durante il salvataggio",
+        });
+      }
+    } catch {
       setMessage({
         type: "error",
-        text: res.error || "Errore durante il salvataggio",
+        text: "Errore imprevisto durante il salvataggio",
       });
+    } finally {
+      saveLockRef.current = false;
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   const handleSaveStyleSettings = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || saveLockRef.current) return;
 
+    saveLockRef.current = true;
     setLoading(true);
     setMessage(null);
 
-    const res = await updateHubStyleSettingsAction(slugHub, {
-      ...styleSettings,
-      style: styleSettings.type,
-    });
-
-    if (res.success) {
-      setMessage({
-        type: "success",
-        text: "Stile e impostazioni aggiornate con successo!",
+    try {
+      const res = await updateHubStyleSettingsAction(slugHub, {
+        ...styleSettings,
+        style: styleSettings.type,
       });
-    } else {
+
+      if (res.success) {
+        setMessage({
+          type: "success",
+          text: "Stile e impostazioni aggiornate con successo!",
+        });
+      } else {
+        setMessage({
+          type: "error",
+          text: res.error || "Errore durante il salvataggio",
+        });
+      }
+    } catch {
       setMessage({
         type: "error",
-        text: res.error || "Errore durante il salvataggio",
+        text: "Errore imprevisto durante il salvataggio",
       });
+    } finally {
+      saveLockRef.current = false;
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -183,11 +218,12 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
       <div className="flex w-full sm:w-auto overflow-x-auto p-1.5 bg-slate-100 dark:bg-slate-800/80 rounded-2xl border border-slate-200/80 dark:border-slate-800 gap-1 no-scrollbar shrink-0">
         <button
           type="button"
+          disabled={loading}
           onClick={() => {
             setActiveTab("general");
             setMessage(null);
           }}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] ${
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] disabled:opacity-50 disabled:cursor-not-allowed ${
             activeTab === "general"
               ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
               : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -199,11 +235,12 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
         <button
           type="button"
+          disabled={loading}
           onClick={() => {
             setActiveTab("style");
             setMessage(null);
           }}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] ${
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] disabled:opacity-50 disabled:cursor-not-allowed ${
             activeTab === "style"
               ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
               : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -215,11 +252,12 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
         <button
           type="button"
+          disabled={loading}
           onClick={() => {
             setActiveTab("billing");
             setMessage(null);
           }}
-          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] ${
+          className={`flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-xl text-xs font-semibold transition-all shrink-0 whitespace-nowrap min-h-[38px] disabled:opacity-50 disabled:cursor-not-allowed ${
             activeTab === "billing"
               ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-xs"
               : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
@@ -437,7 +475,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
+                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -570,7 +608,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
+                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -866,7 +904,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50"
+                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />

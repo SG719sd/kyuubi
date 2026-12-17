@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { HubShareActions } from "@/server/actions/hub-share-actions";
 import { sanitizeHttpUrl } from "@/lib/validations/url";
+import { ITonsoriOverview } from "@/components/views/dashboard/hub/i-tonsori-overview";
 
 // Per le azioni interattive Client-Side (Copia / Condividi)
 
@@ -56,6 +57,16 @@ export default async function HubLandingPage({ params }: HubLandingPageProps) {
   // Permesso di scrittura: TRUE se admin o ruolo gestionale
   const canManageLogo = ctx.isAdmin;
   const safeWebsiteUrl = sanitizeHttpUrl(hub.sito_web);
+
+  if (hub.slug === "i-tonsori") {
+    return (
+      <ITonsoriOverview
+        hub={hub}
+        canManageLogo={canManageLogo}
+        safeWebsiteUrl={safeWebsiteUrl}
+      />
+    );
+  }
 
 const managementModules = [
   {

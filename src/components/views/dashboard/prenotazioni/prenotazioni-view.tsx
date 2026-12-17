@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useTransition, useCallback } from 'react';
+import { useState, useEffect, useMemo, useTransition, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
@@ -61,10 +61,13 @@ export default function PrenotazioniView({
   isAdmin,
 }: Props) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const [prenotazioniList, setPrenotazioniList] = useState(initialPrenotazioni);
   const [hasLoadedFullHistory, setHasLoadedFullHistory] = useState(!initialWindow);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const historyLockRef = useRef(false);
+  const statusLockRef = useRef<Set<number>>(new Set());
+  const [pendingStatusIds, setPendingStatusIds] = useState<number[]>([]);
 
   // Sincronizza se i dati cambiano da SSR o router.refresh() preservando eventuale storico extra-finestra già caricato
   useEffect(() => {
@@ -87,7 +90,8 @@ export default function PrenotazioniView({
   }, [initialPrenotazioni, hasLoadedFullHistory, initialWindow]);
 
   const loadFullHistory = useCallback(async () => {
-    if (hasLoadedFullHistory || isLoadingHistory) return;
+    if (hasLoadedFullHistory || historyLockRef.current) return;
+    historyLockRef.current = true;
     setIsLoadingHistory(true);
     try {
       const res = await listPrenotazioniAction(hubId, { limit: 1500 });
@@ -96,9 +100,10 @@ export default function PrenotazioniView({
         setHasLoadedFullHistory(true);
       }
     } finally {
+      historyLockRef.current = false;
       setIsLoadingHistory(false);
     }
-  }, [hasLoadedFullHistory, isLoadingHistory, hubId]);
+  }, [hasLoadedFullHistory, hubId]);
 
   const handleBookingRescheduled = useCallback(
     (
@@ -187,22 +192,44 @@ export default function PrenotazioniView({
     }
   };
 
-  // Quick action: change status with optimistic feedback
-  const handleQuickStatusChange = (id: number, nextStato: string) => {
-    if (!isAdmin) return;
-    // Aggiornamento ottimistico istantaneo per feedback immediato nell'interfaccia
+  // Quick action: change status with synchronous per-row lock & optimistic feedback
+  const handleQuickStatusChange = async (id: number, nextStato: string) => {
+    if (!isAdmin || statusLockRef.current.has(id)) return;
+    statusLockRef.current.add(id);
+    setPendingStatusIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+
+    let previousStato: PrenotazioneWithDetails['stato'] | undefined;
     setPrenotazioniList((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, stato: nextStato as any } : p))
+      prev.map((p) => {
+        if (p.id === id) {
+          previousStato = p.stato;
+          return { ...p, stato: nextStato as any };
+        }
+        return p;
+      })
     );
-    startTransition(async () => {
+
+    try {
       const res = await cambioStatoPrenotazioneAction(id, hubId, nextStato, hubSlug);
       if (res.success) {
-        router.refresh();
-      } else {
-        // Ripristina in caso di errore
-        setPrenotazioniList(initialPrenotazioni);
+        startTransition(() => {
+          router.refresh();
+        });
+      } else if (previousStato !== undefined) {
+        setPrenotazioniList((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, stato: previousStato! } : p))
+        );
       }
-    });
+    } catch {
+      if (previousStato !== undefined) {
+        setPrenotazioniList((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, stato: previousStato! } : p))
+        );
+      }
+    } finally {
+      statusLockRef.current.delete(id);
+      setPendingStatusIds((prev) => prev.filter((item) => item !== id));
+    }
   };
 
   // Filtering for List & Timeline views
@@ -298,9 +325,9 @@ export default function PrenotazioniView({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-fade-in">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip space-y-4 sm:space-y-6 animate-fade-in">
       {/* Switcher Modalità di Vista & Nuovo Appuntamento */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 min-w-0">
         <div className="bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl flex items-center gap-1 overflow-x-auto no-scrollbar">
           <button
             type="button"
@@ -438,12 +465,12 @@ export default function PrenotazioniView({
           </div>
 
           {/* Select Dropdowns: Tipo modulo, Stato e Professionista */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs min-w-0">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto min-w-0">
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value as any)}
-                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
               >
                 <option value="tutti">Tutti i moduli</option>
                 <option value="servizi">🔧 Servizi</option>
@@ -454,7 +481,7 @@ export default function PrenotazioniView({
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
               >
                 <option value="tutti">Tutti gli stati</option>
                 <option value="pending">⏳ In attesa</option>
@@ -466,7 +493,7 @@ export default function PrenotazioniView({
               <select
                 value={staffFilter}
                 onChange={(e) => setStaffFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
               >
                 <option value="tutti">Tutti gli operatori</option>
                 {professionisti.map((p) => (
@@ -520,9 +547,9 @@ export default function PrenotazioniView({
               return (
                 <div
                   key={p.id}
-                  className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-3xl shadow-2xs hover:shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  className="p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-3xl shadow-2xs hover:shadow-xs transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 min-w-0"
                 >
-                  <div className="flex items-start gap-3.5">
+                  <div className="flex items-start gap-3.5 flex-1 min-w-0">
                     <div className="w-10 h-10 rounded-2xl bg-indigo-50 dark:bg-indigo-950/50 flex flex-col items-center justify-center text-indigo-600 dark:text-indigo-400 shrink-0">
                       {dishItems.length > 0 && serviceItems.length === 0 ? (
                         <UtensilsCrossed className="w-5 h-5 text-rose-500" />
@@ -533,9 +560,9 @@ export default function PrenotazioniView({
                       )}
                     </div>
 
-                    <div className="space-y-1">
+                    <div className="space-y-1 flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-sm font-black text-slate-900 dark:text-white">
+                        <span className="text-sm font-black text-slate-900 dark:text-white break-words">
                           {p.titolo || 'Prenotazione'}
                         </span>
                         <span
@@ -604,7 +631,7 @@ export default function PrenotazioniView({
                   </div>
 
                   {/* Dettagli orari, prezzo e azioni */}
-                  <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800">
+                  <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 sm:gap-4 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800 min-w-0">
                     <div className="text-left md:text-right">
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center md:justify-end gap-1">
                         <Clock className="w-3.5 h-3.5 text-indigo-500" />
@@ -617,13 +644,13 @@ export default function PrenotazioniView({
                     </div>
 
                     {/* Quick actions buttons */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {isAdmin && p.stato === 'pending' && (
                         <button
                           type="button"
                           onClick={() => handleQuickStatusChange(p.id, 'confermata')}
-                          disabled={isPending}
-                          className="px-2.5 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-600 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                          disabled={pendingStatusIds.includes(p.id)}
+                          className="px-2.5 py-1.5 bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 text-blue-600 text-xs font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                           title="Conferma prenotazione"
                         >
                           Conferma
@@ -634,8 +661,8 @@ export default function PrenotazioniView({
                         <button
                           type="button"
                           onClick={() => handleQuickStatusChange(p.id, 'completata')}
-                          disabled={isPending}
-                          className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600 text-xs font-semibold rounded-xl transition-colors cursor-pointer"
+                          disabled={pendingStatusIds.includes(p.id)}
+                          className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600 text-xs font-semibold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                           title="Segna come completata"
                         >
                           Completa

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useTransition, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Clock, Trash2, Plus } from 'lucide-react';
 import {
@@ -38,6 +38,10 @@ export default function OrarioDrawer({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const actionLockRef = useRef(false);
+  const isBusy = isSubmitting || isDeleting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -76,6 +80,9 @@ export default function OrarioDrawer({
       setShowFascia2(false);
     }
     setErrorMsg(null);
+    actionLockRef.current = false;
+    setIsSubmitting(false);
+    setIsDeleting(false);
   }, [initialData, defaultGiorno, isOpen]);
 
   if (!isOpen) return null;
@@ -87,51 +94,73 @@ export default function OrarioDrawer({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload = {
-      id_hub: hubId,
-      id_professionista: idProfessionista ?? null,
-      giorno_settimana: Number(form.giorno_settimana),
-      is_chiuso: form.is_chiuso,
-      ora_inizio_1: form.is_chiuso ? null : form.ora_inizio_1 || null,
-      ora_fine_1: form.is_chiuso ? null : form.ora_fine_1 || null,
-      ora_inizio_2: form.is_chiuso || !showFascia2 ? null : form.ora_inizio_2 || null,
-      ora_fine_2: form.is_chiuso || !showFascia2 ? null : form.ora_fine_2 || null,
-    };
+    try {
+      const payload = {
+        id_hub: hubId,
+        id_professionista: idProfessionista ?? null,
+        giorno_settimana: Number(form.giorno_settimana),
+        is_chiuso: form.is_chiuso,
+        ora_inizio_1: form.is_chiuso ? null : form.ora_inizio_1 || null,
+        ora_fine_1: form.is_chiuso ? null : form.ora_fine_1 || null,
+        ora_inizio_2: form.is_chiuso || !showFascia2 ? null : form.ora_inizio_2 || null,
+        ora_fine_2: form.is_chiuso || !showFascia2 ? null : form.ora_fine_2 || null,
+      };
 
-    let res;
-    if (initialData) {
-      res = await updateOrarioAction(initialData.id, payload, hubSlug);
-    } else {
-      res = await createOrarioAction(payload, hubSlug);
+      let res;
+      if (initialData) {
+        res = await updateOrarioAction(initialData.id, payload, hubSlug);
+      } else {
+        res = await createOrarioAction(payload, hubSlug);
+      }
+
+      if (!res.success) {
+        setErrorMsg(res.error || 'Errore durante il salvataggio');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
+
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
     }
-
-    if (!res.success) {
-      setErrorMsg(res.error || 'Errore durante il salvataggio');
-      return;
-    }
-
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
   };
 
   const handleDelete = async () => {
-    if (!initialData || !confirm('Vuoi davvero eliminare questo orario?')) return;
+    if (!initialData || actionLockRef.current) return;
+    if (!confirm('Vuoi davvero eliminare questo orario?')) return;
+    actionLockRef.current = true;
+    setIsDeleting(true);
     setErrorMsg(null);
 
-    const res = await deleteOrarioAction(initialData.id, hubSlug);
-    if (!res.success) {
-      setErrorMsg(res.error || 'Errore durante l\'eliminazione');
-      return;
-    }
+    try {
+      const res = await deleteOrarioAction(initialData.id, hubSlug);
+      if (!res.success) {
+        setErrorMsg(res.error || 'Errore durante l\'eliminazione');
+        actionLockRef.current = false;
+        setIsDeleting(false);
+        return;
+      }
 
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante l\'eliminazione');
+      actionLockRef.current = false;
+      setIsDeleting(false);
+    }
   };
 
   const giornoSelezionatoLabel = GIORNI.find((g) => g.val === Number(form.giorno_settimana))?.label || '';
@@ -141,7 +170,9 @@ export default function OrarioDrawer({
       {/* Backdrop */}
       <div 
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" 
-        onClick={onClose} 
+        onClick={() => {
+          if (!isBusy) onClose();
+        }} 
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
@@ -159,8 +190,10 @@ export default function OrarioDrawer({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
+              disabled={isBusy}
+              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <X className="w-4 h-4" />
             </button>
@@ -276,11 +309,11 @@ export default function OrarioDrawer({
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isPending}
-                className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-semibold transition-all disabled:opacity-50 shrink-0"
+                disabled={isBusy}
+                className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none shrink-0 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline">Elimina</span>
+                <span className="hidden xs:inline">{isDeleting ? 'Eliminazione...' : 'Elimina'}</span>
               </button>
             ) : <div />}
 
@@ -288,18 +321,18 @@ export default function OrarioDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isPending}
-                className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 text-center"
+                disabled={isBusy}
+                className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
               >
                 Annulla
               </button>
               <button
                 type="submit"
                 form="orario-form"
-                disabled={isPending}
-                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 text-center"
+                disabled={isBusy}
+                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
               >
-                {isPending ? 'Salvataggio...' : 'Salva Orario'}
+                {isSubmitting || isPending ? 'Salvataggio...' : 'Salva Orario'}
               </button>
             </div>
           </div>

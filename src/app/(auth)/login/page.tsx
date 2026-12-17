@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, Suspense } from 'react';
+import { useState, useEffect, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { loginAction, registerAction } from '@/server/actions/auth.actions';
 import Link from 'next/link';
@@ -29,6 +29,7 @@ function LoginContent() {
   const [alert, setAlert] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const submitLockRef = useRef(false);
 
   // Sincronizza stato se i searchParams cambiano
   useEffect(() => {
@@ -61,7 +62,10 @@ function LoginContent() {
     return { text: 'Forte', color: 'bg-emerald-500' };
   };
 
-  async function handleSubmit(formData: FormData) {
+  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (submitLockRef.current) return;
+
     setAlert(null);
 
     // Il controllo password viene applicato SOLTANTO se l'utente si sta registrando
@@ -73,35 +77,47 @@ function LoginContent() {
       return;
     }
 
+    submitLockRef.current = true;
     setLoading(true);
 
     try {
-      const res = isRegistering 
-        ? await registerAction(formData) 
+      const formData = new FormData(e.currentTarget);
+      const res = isRegistering
+        ? await registerAction(formData)
         : await loginAction(formData);
 
       if (res?.error) {
         setAlert({ type: 'error', message: res.error });
+        submitLockRef.current = false;
         setLoading(false);
       } else if (res?.message) {
         setAlert({ type: 'success', message: res.message });
+        submitLockRef.current = false;
         setLoading(false);
         setIsRegistering(false);
         setPassword('');
       } else {
+        submitLockRef.current = false;
         setLoading(false);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
+      const digest =
+        typeof err === 'object' && err !== null && 'digest' in err
+          ? String((err as { digest?: unknown }).digest)
+          : '';
+      const msg = err instanceof Error ? err.message : '';
       // In Next.js redirect() lancia un errore interno NEXT_REDIRECT che non va catturato come errore utente
-      if (err?.message?.includes('NEXT_REDIRECT')) {
+      if (digest.startsWith('NEXT_REDIRECT') || msg.includes('NEXT_REDIRECT')) {
         throw err;
       }
-      setAlert({ type: 'error', message: err?.message || 'Si è verificato un errore imprevisto.' });
+      setAlert({ type: 'error', message: msg || 'Si è verificato un errore imprevisto.' });
+      submitLockRef.current = false;
       setLoading(false);
     }
   }
 
   const handleToggleMode = (register: boolean) => {
+    if (submitLockRef.current || loading) return;
     setIsRegistering(register);
     setAlert(null);
     setPassword('');
@@ -136,8 +152,9 @@ function LoginContent() {
           <button
             id="tab-login"
             type="button"
+            disabled={loading}
             onClick={() => handleToggleMode(false)}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               !isRegistering
                 ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -149,8 +166,9 @@ function LoginContent() {
           <button
             id="tab-register"
             type="button"
+            disabled={loading}
             onClick={() => handleToggleMode(true)}
-            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
+            className={`flex-1 py-2.5 px-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               isRegistering
                 ? 'bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm'
                 : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
@@ -180,7 +198,7 @@ function LoginContent() {
         )}
 
         {/* FORM */}
-        <form action={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-4">
           {isRegistering && (
             <>
               <div className="grid grid-cols-2 gap-3">
@@ -370,7 +388,7 @@ function LoginContent() {
             id="auth-submit-btn"
             type="submit"
             disabled={loading || (isRegistering && !isPasswordValid)}
-            className="w-full py-3.5 px-4 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed text-white font-extrabold rounded-2xl shadow-lg shadow-sky-500/25 transition-all transform active:scale-[0.99] flex items-center justify-center gap-2 mt-4 text-sm tracking-wide cursor-pointer"
+            className="w-full py-3.5 px-4 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-500 hover:to-indigo-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white font-extrabold rounded-2xl shadow-lg shadow-sky-500/25 transition-all flex items-center justify-center gap-2 mt-4 text-sm tracking-wide cursor-pointer"
           >
             <span>{loading ? 'Elaborazione...' : isRegistering ? 'CREA IL TUO ACCOUNT' : 'ACCEDI AL PANNELLO'}</span>
             <ArrowRight className="w-4 h-4" />
@@ -382,8 +400,9 @@ function LoginContent() {
           <button
             id="toggle-auth-mode-btn"
             type="button"
+            disabled={loading}
             onClick={() => handleToggleMode(!isRegistering)}
-            className="w-full py-2.5 px-4 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-50/70 dark:hover:bg-sky-950/40 rounded-xl transition-all inline-flex items-center justify-center cursor-pointer"
+            className="w-full py-2.5 px-4 text-xs font-bold text-sky-600 dark:text-sky-400 hover:text-sky-700 dark:hover:text-sky-300 hover:bg-sky-50/70 dark:hover:bg-sky-950/40 rounded-xl transition-all inline-flex items-center justify-center cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span>
               {isRegistering

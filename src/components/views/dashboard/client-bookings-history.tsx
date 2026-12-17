@@ -182,8 +182,8 @@ export default function ClientBookingsHistory({
     <div
       className={
         variant === 'compact'
-          ? `rounded-xl border ${accentClasses.border} bg-white dark:bg-slate-900 overflow-hidden`
-          : 'space-y-4'
+          ? `min-w-0 max-w-full rounded-xl border ${accentClasses.border} bg-white dark:bg-slate-900 overflow-hidden`
+          : 'min-w-0 max-w-full space-y-4'
       }
     >
       {/* Header per variante compatta (collassabile dentro i drawer prenotazione/comanda/carrello) */}

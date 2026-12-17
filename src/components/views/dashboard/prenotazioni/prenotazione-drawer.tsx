@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition, useMemo, useCallback } from 'react';
+import { useState, useEffect, useTransition, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -88,6 +88,12 @@ export default function PrenotazioneDrawer({
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const actionLockRef = useRef(false);
+  const quickLockRef = useRef(false);
+  const slotsLockRef = useRef(false);
+  const isBusy = isSubmitting || isDeleting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const getComputedDefaultTab = useCallback(() => {
@@ -256,6 +262,11 @@ export default function PrenotazioneDrawer({
     setErrorMsg(null);
     setAvailableSlots([]);
     setSlotMessage(null);
+    actionLockRef.current = false;
+    quickLockRef.current = false;
+    slotsLockRef.current = false;
+    setIsSubmitting(false);
+    setIsDeleting(false);
   }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, servizi, piatti, prodotti, mode, getComputedDefaultTab]);
 
   // Filtro Servizi dedicati per l'operatore selezionato (Risoluzione Bug 2)
@@ -374,11 +385,13 @@ export default function PrenotazioneDrawer({
   // Salva cliente in Rubrica ed associalo istantaneamente
   const handleSaveQuickClient = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (quickLockRef.current) return;
     if (!quickNome.trim()) {
       setQuickError('Il nome del cliente è obbligatorio.');
       return;
     }
 
+    quickLockRef.current = true;
     setQuickLoading(true);
     setQuickError(null);
 
@@ -414,6 +427,7 @@ export default function PrenotazioneDrawer({
     } catch (err: any) {
       setQuickError(err.message || 'Errore imprevisto nella creazione rapida.');
     } finally {
+      quickLockRef.current = false;
       setQuickLoading(false);
     }
   };
@@ -587,21 +601,30 @@ export default function PrenotazioneDrawer({
 
   // Controllo slot liberi
   const handleCheckAvailableSlots = async () => {
+    if (slotsLockRef.current) return;
     if (!dateStr) {
       setSlotMessage('Inserisci una data valida.');
       return;
     }
 
+    slotsLockRef.current = true;
     setSlotsLoading(true);
     setSlotMessage(null);
     setAvailableSlots([]);
 
     try {
+      const parsedLocalNoon = new Date(`${dateStr}T12:00:00`);
+      const tzOffsetMinutes = Number.isNaN(parsedLocalNoon.getTime())
+        ? -60
+        : parsedLocalNoon.getTimezoneOffset();
+
       const res = await calcolaSlotDisponibiliAction({
         id_hub: hubId,
         data: dateStr,
         id_professionista: selectedStaffId || undefined,
         durata_minuti_override: Math.max(totalMinutes, 15),
+        exclude_prenotazione_id: initialData?.id,
+        tz_offset_minutes: tzOffsetMinutes,
       });
 
       if (res.success && res.data) {
@@ -609,6 +632,8 @@ export default function PrenotazioneDrawer({
         setAvailableSlots(slots);
         if (slots.length === 0) {
           setSlotMessage(res.data.motivo || 'Nessuno slot disponibile per i parametri selezionati.');
+        } else if (res.data.motivo) {
+          setSlotMessage(res.data.motivo);
         }
       } else {
         setSlotMessage(res.error || 'Errore nel recupero degli slot.');
@@ -616,6 +641,7 @@ export default function PrenotazioneDrawer({
     } catch {
       setSlotMessage('Impossibile verificare gli slot.');
     } finally {
+      slotsLockRef.current = false;
       setSlotsLoading(false);
     }
   };
@@ -623,6 +649,7 @@ export default function PrenotazioneDrawer({
   // Invio Form
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono salvare le prenotazioni.');
       return;
@@ -638,66 +665,76 @@ export default function PrenotazioneDrawer({
       return;
     }
 
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const [h, m] = timeStr.split(':').map(Number);
-    const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
+    try {
+      const [h, m] = timeStr.split(':').map(Number);
+      const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
 
-    let generatedTitle = titolo.trim();
-    if (!generatedTitle) {
-      if (currentClient) {
-        generatedTitle = `${currentClient.nome} ${currentClient.cognome || ''}`.trim();
-      } else if (items.length > 0) {
-        generatedTitle = `Prenotazione ${items[0].titolo}`;
-      } else {
-        generatedTitle = 'Prenotazione';
+      let generatedTitle = titolo.trim();
+      if (!generatedTitle) {
+        if (currentClient) {
+          generatedTitle = `${currentClient.nome} ${currentClient.cognome || ''}`.trim();
+        } else if (items.length > 0) {
+          generatedTitle = `Prenotazione ${items[0].titolo}`;
+        } else {
+          generatedTitle = 'Prenotazione';
+        }
       }
-    }
 
-    const selectedCliente = selectedClienteId
-      ? clientiList.find((c) => c.id === selectedClienteId) ||
-        (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
-      : null;
-    const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
+      const selectedCliente = selectedClienteId
+        ? clientiList.find((c) => c.id === selectedClienteId) ||
+          (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
+        : null;
+      const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
 
-    const payload = {
-      id: initialData ? initialData.id : undefined,
-      id_hub: hubId,
-      id_professionista: selectedStaffId || null,
-      id_rubrica: selectedClienteId || null,
-      id_user: resolvedUserId,
-      titolo: generatedTitle,
-      note: note.trim() || null,
-      stato,
-      agenda: true,
-      ordini: items.some((it) => it.tipo === 'piatto' || it.tipo === 'prodotto'),
-      tms_inizio: startISO,
-      totale: Number(finalTotalPrice.toFixed(2)),
-      items: items.map((it) => ({
-        id_item: it.id_item,
-        tipo: it.tipo || 'servizio',
-        quantita: it.quantita || 1,
-        prezzo: it.prezzo || 0,
-        tempo_minuti: it.tempo_minuti || 0,
-        note: it.note || null,
-        pagamento: false,
-        nuovo: true,
-      })),
+      const payload = {
+        id: initialData ? initialData.id : undefined,
+        id_hub: hubId,
+        id_professionista: selectedStaffId || null,
+        id_rubrica: selectedClienteId || null,
+        id_user: resolvedUserId,
+        titolo: generatedTitle,
+        note: note.trim() || null,
+        stato,
+        agenda: true,
+        ordini: items.some((it) => it.tipo === 'piatto' || it.tipo === 'prodotto'),
+        tms_inizio: startISO,
+        totale: Number(finalTotalPrice.toFixed(2)),
+        items: items.map((it) => ({
+          id_item: it.id_item,
+          tipo: it.tipo || 'servizio',
+          quantita: it.quantita || 1,
+          prezzo: it.prezzo || 0,
+          tempo_minuti: it.tempo_minuti || 0,
+          note: it.note || null,
+          pagamento: false,
+          nuovo: true,
+        })),
+      };
 
-    };
-
-    startTransition(async () => {
       const res = await upsertPrenotazioneAction(payload as any, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante il salvataggio');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleDelete = async () => {
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono cancellare le prenotazioni.');
       return;
@@ -705,15 +742,27 @@ export default function PrenotazioneDrawer({
     if (!initialData) return;
     if (!confirm('Sei sicuro di voler cancellare questa prenotazione?')) return;
 
-    startTransition(async () => {
+    actionLockRef.current = true;
+    setIsDeleting(true);
+    setErrorMsg(null);
+
+    try {
       const res = await deletePrenotazioneAction(initialData.id, hubId, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante l\'eliminazione');
+        actionLockRef.current = false;
+        setIsDeleting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante l\'eliminazione');
+      actionLockRef.current = false;
+      setIsDeleting(false);
+    }
   };
 
   const getWhatsAppLink = () => {
@@ -798,7 +847,8 @@ export default function PrenotazioneDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            disabled={isBusy}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
           >
             <X className="w-5 h-5" />
           </button>
@@ -820,11 +870,11 @@ export default function PrenotazioneDrawer({
             </div>
           )}
 
-          <form id="prenotazione-form" onSubmit={handleSubmit} className="max-w-full overflow-x-hidden">
-            <fieldset disabled={!isAdmin} className="space-y-4 sm:space-y-5 max-w-full overflow-x-hidden">
+          <form id="prenotazione-form" onSubmit={handleSubmit} className="w-full min-w-0 max-w-full overflow-x-hidden">
+            <fieldset disabled={!isAdmin} className="w-full min-w-0 max-w-full space-y-4 sm:space-y-5 overflow-x-hidden">
 
               {/* 1. SELEZIONE CLIENTE */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-indigo-500" />
@@ -972,8 +1022,8 @@ export default function PrenotazioneDrawer({
                       <button
                         type="button"
                         onClick={handleSaveQuickClient}
-                        disabled={quickLoading || !quickNome.trim()}
-                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold disabled:opacity-50"
+                        disabled={quickLoading || !quickNome.trim() || isBusy}
+                        className="px-3 py-1 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none cursor-pointer"
                       >
                         {quickLoading ? 'Salvataggio...' : 'Crea e Collega'}
                       </button>
@@ -1081,16 +1131,20 @@ export default function PrenotazioneDrawer({
               </div>
 
               {/* 2. OPERATORE, STATO & TITOLO */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-indigo-500" />
+                    <User className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                     Operatore Assegnato
                   </label>
                   <select
                     value={selectedStaffId || ''}
-                    onChange={(e) => setSelectedStaffId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                    onChange={(e) => {
+                      setSelectedStaffId(e.target.value ? Number(e.target.value) : null);
+                      setAvailableSlots([]);
+                      setSlotMessage(null);
+                    }}
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
                   >
                     <option value="">-- Nessun operatore specifico --</option>
                     {professionisti.map((p) => (
@@ -1101,14 +1155,14 @@ export default function PrenotazioneDrawer({
                   </select>
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                     {mode === 'comanda' ? 'Stato Comanda' : mode === 'carrello' ? 'Stato Ordine / Carrello' : 'Stato Prenotazione'}
                   </label>
                   <select
                     value={stato}
                     onChange={(e) => setStato(e.target.value as any)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
                   >
                     <option value="pending">
                       {mode === 'comanda' ? '⏳ In attesa / Da preparare' : mode === 'carrello' ? '⏳ In attesa / Da confermare' : '⏳ In attesa (Pending)'}
@@ -1125,7 +1179,7 @@ export default function PrenotazioneDrawer({
               </div>
 
               {/* Titolo / Riferimento opzionale */}
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   {mode === 'comanda' ? 'Tavolo / Riferimento Comanda' : mode === 'carrello' ? 'Riferimento Ordine / Ritiro' : 'Titolo Appuntamento / Note Rapide'}
                 </label>
@@ -1140,29 +1194,29 @@ export default function PrenotazioneDrawer({
                   }
                   value={titolo}
                   onChange={(e) => setTitolo(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                  className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
                 />
               </div>
 
               {/* 3. DATA, ORARIO & DURATA */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-indigo-500" />
+                    <Clock className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
                     Pianificazione Data & Orario
                   </span>
                   <button
                     type="button"
                     onClick={handleCheckAvailableSlots}
-                    disabled={slotsLoading || !dateStr}
-                    className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer"
+                    disabled={slotsLoading || !dateStr || isBusy}
+                    className="text-[11px] text-indigo-600 dark:text-indigo-400 hover:underline font-semibold cursor-pointer shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                   >
                     {slotsLoading ? 'Calcolo slot...' : 'Verifica Slot'}
                   </button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Data
                     </label>
@@ -1170,12 +1224,16 @@ export default function PrenotazioneDrawer({
                       type="date"
                       required
                       value={dateStr}
-                      onChange={(e) => setDateStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      onChange={(e) => {
+                        setDateStr(e.target.value);
+                        setAvailableSlots([]);
+                        setSlotMessage(null);
+                      }}
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Ora Inizio
                     </label>
@@ -1184,11 +1242,11 @@ export default function PrenotazioneDrawer({
                       required
                       value={timeStr}
                       onChange={(e) => setTimeStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex items-center justify-between mb-1">
                       <label className="text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400">
                         Ora Fine
@@ -1202,7 +1260,7 @@ export default function PrenotazioneDrawer({
                       required
                       value={calculatedEndTime}
                       onChange={(e) => handleEndTimeChange(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-indigo-300 dark:border-indigo-700 rounded-xl text-xs font-bold text-indigo-600 dark:text-indigo-400"
                     />
                   </div>
                 </div>
@@ -1496,17 +1554,18 @@ export default function PrenotazioneDrawer({
                     Nessun elemento aggiunto. Scegli servizi, comande piatti o prodotti dal catalogo sopra.
                   </div>
                 ) : (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2 min-w-0 max-w-full">
                     {items.map((it, idx) => (
                       <div
                         key={`${it.tipo}-${it.id_item}-${idx}`}
-                        className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1.5 shadow-2xs"
+                        className="p-2.5 sm:p-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-2 shadow-2xs min-w-0 max-w-full"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        {/* Riga 1: Badge + Titolo + Subtotale + Elimina */}
+                        <div className="flex items-start justify-between gap-2 min-w-0">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                               <span
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
                                   it.tipo === 'piatto'
                                     ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50'
                                     : it.tipo === 'prodotto'
@@ -1516,67 +1575,19 @@ export default function PrenotazioneDrawer({
                               >
                                 {it.tipo === 'piatto' ? 'Comanda' : it.tipo === 'prodotto' ? 'Carrello' : 'Servizio'}
                               </span>
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white break-words min-w-0">
                                 {it.titolo}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 block mt-0.5">
+                            <span className="text-[10px] text-slate-400 block mt-0.5 tabular-nums">
                               € {Number(it.prezzo).toFixed(2)} cad.
                             </span>
                           </div>
 
-                          {/* Controlli Quantità / Tempi di Preparazione/Erogazione & Rimuovi */}
-                          <div className="flex items-center gap-2 shrink-0">
-                            {/* Stepper Quantità universale (Servizi, Piatti e Prodotti) */}
-                            <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateItemQuantity(idx, -1)}
-                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                                title="Riduci quantità"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="text-xs font-bold px-1 min-w-[20px] text-center text-slate-900 dark:text-white">
-                                {it.quantita || 1}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateItemQuantity(idx, 1)}
-                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                                title="Aumenta quantità"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-
-                            {/* Controllo Tempi di Preparazione / Erogazione */}
-                            <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-0.5" title={it.tipo === 'piatto' ? 'Tempo preparazione cucina' : it.tipo === 'servizio' ? 'Durata erogazione servizio' : 'Tempo allestimento articolo'}>
-                              {it.tipo === 'piatto' ? (
-                                <UtensilsCrossed className="w-3 h-3 text-rose-500 shrink-0" />
-                              ) : it.tipo === 'prodotto' ? (
-                                <ShoppingBag className="w-3 h-3 text-amber-500 shrink-0" />
-                              ) : (
-                                <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
-                              )}
-                              <input
-                                type="number"
-                                min="0"
-                                step="5"
-                                value={it.tempo_minuti || 0}
-                                onChange={(e) => handleUpdateItemDuration(idx, parseInt(e.target.value) || 0)}
-                                className="w-8 bg-transparent text-xs font-bold text-slate-900 dark:text-white text-right focus:outline-none"
-                              />
-                              <span className="text-[10px] text-slate-400">m</span>
-                            </div>
-
-                            {/* Subtotale Item */}
-                            <div className="text-right min-w-[50px]">
-                              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                                € {(Number(it.prezzo) * (it.quantita || 1)).toFixed(2)}
-                              </span>
-                            </div>
-
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                              € {(Number(it.prezzo) * (it.quantita || 1)).toFixed(2)}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveItem(idx)}
@@ -1588,8 +1599,62 @@ export default function PrenotazioneDrawer({
                           </div>
                         </div>
 
-                        {/* Note specifiche per il piatto/prodotto/servizio */}
-                        <div className="pt-1 border-t border-slate-100 dark:border-slate-800/60">
+                        {/* Riga 2: Controlli Quantità & Durata (wrapping sicuro su smartphone) */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
+                          <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
+                            <span className="text-[10px] font-bold text-slate-500 pl-1.5 pr-0.5">Q.tà:</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateItemQuantity(idx, -1)}
+                              className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                              title="Riduci quantità"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="text-xs font-bold px-1 min-w-[20px] text-center text-slate-900 dark:text-white tabular-nums">
+                              {it.quantita || 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateItemQuantity(idx, 1)}
+                              className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                              title="Aumenta quantità"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <div
+                            className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1"
+                            title={
+                              it.tipo === 'piatto'
+                                ? 'Tempo preparazione cucina'
+                                : it.tipo === 'servizio'
+                                ? 'Durata erogazione servizio'
+                                : 'Tempo allestimento articolo'
+                            }
+                          >
+                            {it.tipo === 'piatto' ? (
+                              <UtensilsCrossed className="w-3 h-3 text-rose-500 shrink-0" />
+                            ) : it.tipo === 'prodotto' ? (
+                              <ShoppingBag className="w-3 h-3 text-amber-500 shrink-0" />
+                            ) : (
+                              <Clock className="w-3 h-3 text-indigo-500 shrink-0" />
+                            )}
+                            <input
+                              type="number"
+                              min="0"
+                              step="5"
+                              value={it.tempo_minuti || 0}
+                              onChange={(e) => handleUpdateItemDuration(idx, parseInt(e.target.value) || 0)}
+                              className="w-10 bg-transparent text-xs font-bold text-slate-900 dark:text-white text-right focus:outline-none tabular-nums"
+                            />
+                            <span className="text-[10px] text-slate-400">m</span>
+                          </div>
+                        </div>
+
+                        {/* Riga 3: Note specifiche */}
+                        <div>
                           <input
                             type="text"
                             placeholder={
@@ -1601,7 +1666,7 @@ export default function PrenotazioneDrawer({
                             }
                             value={it.note || ''}
                             onChange={(e) => handleUpdateItemNote(idx, e.target.value)}
-                            className="w-full text-[11px] px-2.5 py-1 bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
+                            className="w-full min-w-0 text-[11px] px-2.5 py-1.5 bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-indigo-500"
                           />
                         </div>
                       </div>
@@ -1684,26 +1749,27 @@ export default function PrenotazioneDrawer({
         </div>
 
         {/* Footer Drawer con Azioni Rapide */}
-        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
-          <div>
+        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="min-w-0">
             {initialData && isAdmin ? (
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isPending}
-                className="px-3 py-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                disabled={isBusy}
+                className="px-3 py-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Elimina</span>
+                <span className="hidden sm:inline">{isDeleting ? 'Eliminazione...' : 'Elimina'}</span>
               </button>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              disabled={isBusy}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               Annulla
             </button>
@@ -1712,8 +1778,8 @@ export default function PrenotazioneDrawer({
               <button
                 type="submit"
                 form="prenotazione-form"
-                disabled={isPending || items.length === 0}
-                className={`px-4 py-2 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ${
+                disabled={isBusy || items.length === 0}
+                className={`px-4 py-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer ${
                   mode === 'comanda'
                     ? 'bg-rose-600 hover:bg-rose-700'
                     : mode === 'carrello'
@@ -1721,7 +1787,7 @@ export default function PrenotazioneDrawer({
                     : 'bg-indigo-600 hover:bg-indigo-700'
                 }`}
               >
-                {isPending
+                {isSubmitting || isPending
                   ? 'Salvataggio...'
                   : initialData
                   ? mode === 'comanda'

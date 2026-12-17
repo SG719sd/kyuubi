@@ -20,7 +20,7 @@ export default function CopyButton({ textToCopy, label = 'Copia UUID' }: { textT
     <button
       type="button"
       onClick={handleCopy}
-      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 active:scale-95 cursor-pointer shadow-2xs"
+      className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold transition-colors flex items-center gap-2 cursor-pointer shadow-2xs"
     >
       {copied ? (
         <>

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createHubWizardAction } from '@/server/actions/hub.actions';
@@ -62,6 +62,7 @@ export function WizardClient() {
   const [loading, setLoading] = useState<boolean>(false);
   const [compressingLogo, setCompressingLogo] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const submitLockRef = useRef(false);
 
   const updateField = (field: keyof CreateHubWizardDTO, value: any) => {
     setFormData((prev) => {
@@ -99,19 +100,29 @@ export function WizardClient() {
   const isStep5Valid = Boolean(formData.accettaTermini && formData.accettaPrivacy);
 
   async function handleSubmit() {
+    if (submitLockRef.current || compressingLogo) return;
+
+    submitLockRef.current = true;
     setLoading(true);
     setErrorMsg(null);
 
-    const res = await createHubWizardAction(formData);
+    try {
+      const res = await createHubWizardAction(formData);
 
-    if (!res.success || !res.data || !res.data.slug) {
-      setErrorMsg(res.error || 'Errore imprevisto durante la creazione.');
+      if (!res.success || !res.data || !res.data.slug) {
+        setErrorMsg(res.error || 'Errore imprevisto durante la creazione.');
+        submitLockRef.current = false;
+        setLoading(false);
+        return;
+      }
+
+      router.push(`/dashboard/hubs/${res.data.slug}`);
+      router.refresh();
+    } catch {
+      setErrorMsg('Errore imprevisto durante la creazione.');
+      submitLockRef.current = false;
       setLoading(false);
-      return;
     }
-
-    router.push(`/dashboard/hubs/${res.data.slug}`);
-    router.refresh();
   }
 
   return (
@@ -632,7 +643,7 @@ export function WizardClient() {
               type="button"
               onClick={() => setStep((s) => s - 1)}
               disabled={loading || compressingLogo}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-xs font-bold rounded-xl flex items-center gap-2"
+              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-xs font-bold rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <ArrowLeft className="w-4 h-4" /> Indietro
             </button>
@@ -642,8 +653,8 @@ export function WizardClient() {
             <button
               type="button"
               onClick={() => setStep((s) => s + 1)}
-              disabled={(step === 1 && !isStep1Valid) || (step === 5 && !isStep5Valid) || compressingLogo}
-              className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-sky-500/20"
+              disabled={(step === 1 && !isStep1Valid) || (step === 5 && !isStep5Valid) || compressingLogo || loading}
+              className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-sky-500/20"
             >
               Avanti <ArrowRight className="w-4 h-4" />
             </button>
@@ -652,7 +663,7 @@ export function WizardClient() {
               type="button"
               onClick={handleSubmit}
               disabled={loading || compressingLogo}
-              className="px-6 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-sky-500/20"
+              className="px-6 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-sky-500/20"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>{loading ? 'CREAZIONE IN CORSO...' : 'CONFERMA E CREA HUB'}</span>

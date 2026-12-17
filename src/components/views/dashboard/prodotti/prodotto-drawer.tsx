@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useTransition, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { X, Package, Trash2 } from "lucide-react";
 import { ImageFallback } from "@/components/ui/image-fallback";
@@ -29,6 +29,9 @@ export default function ProdottoDrawer({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const actionLockRef = useRef(false);
+  const isBusy = isSubmitting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -121,6 +124,8 @@ export default function ProdottoDrawer({
     }
     setImageFile(null);
     setErrorMsg(null);
+    actionLockRef.current = false;
+    setIsSubmitting(false);
   }, [initialData, isOpen]);
 
   useEffect(() => {
@@ -142,88 +147,104 @@ export default function ProdottoDrawer({
   };
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload = {
-      ...form,
-      id_hub: hubId,
-      sku: form.sku.trim() || null,
-      codice_a_barre: form.codice_a_barre.trim() || null,
-      azienda_produttrice: form.azienda_produttrice.trim() || null,
-      brand: form.brand.trim() || null,
-      categoria: form.categoria.trim() || null,
-      descrizione: form.descrizione.trim() || null,
-      immagine: form.immagine.trim() || null,
-      posizione_magazzino: form.posizione_magazzino.trim() || null,
-      note: form.note.trim() || null,
-    };
+    try {
+      const payload = {
+        ...form,
+        id_hub: hubId,
+        sku: form.sku.trim() || null,
+        codice_a_barre: form.codice_a_barre.trim() || null,
+        azienda_produttrice: form.azienda_produttrice.trim() || null,
+        brand: form.brand.trim() || null,
+        categoria: form.categoria.trim() || null,
+        descrizione: form.descrizione.trim() || null,
+        immagine: form.immagine.trim() || null,
+        posizione_magazzino: form.posizione_magazzino.trim() || null,
+        note: form.note.trim() || null,
+      };
 
-    let prodottoId = initialData?.id;
+      let prodottoId = initialData?.id;
 
-    // 1. Salvataggio / Aggiornamento dati base del prodotto
-    if (initialData) {
-      const res = await updateProdottoAction(initialData.id, payload, hubSlug);
-      if (!res.success) {
-        setErrorMsg(res.error);
-        return;
-      }
-    } else {
-      const res = await createProdottoAction(payload, hubSlug);
-      if (!res.success) {
-        setErrorMsg(res.error || "Errore creazione");
-        return;
-      }
-
-      if ("data" in res && res.data) {
-        prodottoId = (res as { data: { id: number } }).data.id;
+      // 1. Salvataggio / Aggiornamento dati base del prodotto
+      if (initialData) {
+        const res = await updateProdottoAction(initialData.id, payload, hubSlug);
+        if (!res.success) {
+          setErrorMsg(res.error);
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
       } else {
-        setErrorMsg("Errore creazione: dati non trovati");
-        return;
-      }
-    }
-
-    // 2. Elaborazione e Upload Immagine Prodotto via Server Action
-    if (imageFile && prodottoId) {
-      try {
-        const webpBlob = await compressAndConvertToWebP(
-          imageFile,
-          800,
-          800,
-          0.82,
-        );
-        const fileName = `${prodottoId}_${Date.now()}.webp`;
-        const storagePath = getHubStoragePath.prodotto(hubId, fileName);
-
-        const formData = new FormData();
-        formData.append("file", webpBlob, fileName);
-        formData.append("storagePath", storagePath);
-
-        const uploadRes = await uploadMediaAction(formData);
-        if (!uploadRes.success || !uploadRes.url) {
-          throw new Error(uploadRes.error || "Errore upload immagine");
+        const res = await createProdottoAction(payload, hubSlug);
+        if (!res.success) {
+          setErrorMsg(res.error || "Errore creazione");
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
         }
 
-        const displayUrl = uploadRes.url;
-
-        // Aggiornamento database con l'URL provvisto di query string per il cache busting
-        await updateImmagineProdottoAction(prodottoId, displayUrl, hubSlug);
-      } catch (imgErr: any) {
-        setErrorMsg(
-          `Prodotto salvato, ma errore upload immagine: ${imgErr.message}`,
-        );
-        return;
+        if ("data" in res && res.data) {
+          prodottoId = (res as { data: { id: number } }).data.id;
+        } else {
+          setErrorMsg("Errore creazione: dati non trovati");
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
       }
-    } else if (initialData?.immagine && !imagePreview && !imageFile && prodottoId) {
-      // L'utente ha rimosso l'immagine esistente
-      await updateImmagineProdottoAction(prodottoId, '', hubSlug);
+
+      // 2. Elaborazione e Upload Immagine Prodotto via Server Action
+      if (imageFile && prodottoId) {
+        try {
+          const webpBlob = await compressAndConvertToWebP(
+            imageFile,
+            800,
+            800,
+            0.82,
+          );
+          const fileName = `${prodottoId}_${Date.now()}.webp`;
+          const storagePath = getHubStoragePath.prodotto(hubId, fileName);
+
+          const formData = new FormData();
+          formData.append("file", webpBlob, fileName);
+          formData.append("storagePath", storagePath);
+
+          const uploadRes = await uploadMediaAction(formData);
+          if (!uploadRes.success || !uploadRes.url) {
+            throw new Error(uploadRes.error || "Errore upload immagine");
+          }
+
+          const displayUrl = uploadRes.url;
+
+          // Aggiornamento database con l'URL provvisto di query string per il cache busting
+          await updateImmagineProdottoAction(prodottoId, displayUrl, hubSlug);
+        } catch (imgErr: any) {
+          setErrorMsg(
+            `Prodotto salvato, ma errore upload immagine: ${imgErr.message}`,
+          );
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
+      } else if (initialData?.immagine && !imagePreview && !imageFile && prodottoId) {
+        // L'utente ha rimosso l'immagine esistente
+        await updateImmagineProdottoAction(prodottoId, '', hubSlug);
+      }
+
+      // 3. Refresh interfaccia e chiusura modal (mantiene il blocco fino alla chiusura)
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Errore imprevisto durante il salvataggio");
+      actionLockRef.current = false;
+      setIsSubmitting(false);
     }
-
-
-    // 3. Refresh interfaccia e chiusura modal
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
   };
 
   return (
@@ -231,7 +252,9 @@ export default function ProdottoDrawer({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
@@ -248,8 +271,10 @@ export default function ProdottoDrawer({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
+              disabled={isBusy}
+              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <X className="w-4 h-4" />
             </button>
@@ -649,18 +674,18 @@ export default function ProdottoDrawer({
             <button
               type="button"
               onClick={onClose}
-              disabled={isPending}
-              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 text-center"
+              disabled={isBusy}
+              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
             >
               Annulla
             </button>
             <button
               type="submit"
               form="prodotto-form"
-              disabled={isPending}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 text-center"
+              disabled={isBusy}
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
             >
-              {isPending ? "Salvataggio..." : "Salva Prodotto"}
+              {isBusy ? "Salvataggio..." : "Salva Prodotto"}
             </button>
           </div>
         </div>

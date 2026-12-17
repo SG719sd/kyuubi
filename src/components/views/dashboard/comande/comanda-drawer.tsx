@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition, useMemo } from 'react';
+import { useState, useEffect, useTransition, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -81,6 +81,11 @@ export default function ComandaDrawer({
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const actionLockRef = useRef(false);
+  const quickLockRef = useRef(false);
+  const isBusy = isSubmitting || isDeleting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Active Catalog Tab for adding items: 'piatto' | 'prodotto' | 'servizio'
@@ -229,6 +234,10 @@ export default function ComandaDrawer({
     }
 
     setErrorMsg(null);
+    actionLockRef.current = false;
+    quickLockRef.current = false;
+    setIsSubmitting(false);
+    setIsDeleting(false);
   }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, piatti, prodotti, servizi]);
 
   // Cliente attualmente collegato
@@ -299,11 +308,13 @@ export default function ComandaDrawer({
   // Salva cliente in Rubrica ed associalo istantaneamente
   const handleSaveQuickClient = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (quickLockRef.current) return;
     if (!quickNome.trim()) {
       setQuickError('Il nome del cliente è obbligatorio.');
       return;
     }
 
+    quickLockRef.current = true;
     setQuickLoading(true);
     setQuickError(null);
 
@@ -339,6 +350,7 @@ export default function ComandaDrawer({
     } catch (err: any) {
       setQuickError(err.message || 'Errore imprevisto nella creazione rapida.');
     } finally {
+      quickLockRef.current = false;
       setQuickLoading(false);
     }
   };
@@ -479,6 +491,7 @@ export default function ComandaDrawer({
   // Invio Form Comanda
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono salvare le comande.');
       return;
@@ -494,65 +507,76 @@ export default function ComandaDrawer({
       return;
     }
 
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const [h, m] = timeStr.split(':').map(Number);
-    const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
+    try {
+      const [h, m] = timeStr.split(':').map(Number);
+      const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
 
-    let generatedTitle = titolo.trim();
-    if (!generatedTitle) {
-      if (currentClient) {
-        generatedTitle = `Comanda ${currentClient.nome} ${currentClient.cognome || ''}`.trim();
-      } else if (items.length > 0) {
-        generatedTitle = `Comanda ${items[0].titolo}`;
-      } else {
-        generatedTitle = 'Comanda Sala';
+      let generatedTitle = titolo.trim();
+      if (!generatedTitle) {
+        if (currentClient) {
+          generatedTitle = `Comanda ${currentClient.nome} ${currentClient.cognome || ''}`.trim();
+        } else if (items.length > 0) {
+          generatedTitle = `Comanda ${items[0].titolo}`;
+        } else {
+          generatedTitle = 'Comanda Sala';
+        }
       }
-    }
 
-    const selectedCliente = selectedClienteId
-      ? clientiList.find((c) => c.id === selectedClienteId) ||
-        (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
-      : null;
-    const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
+      const selectedCliente = selectedClienteId
+        ? clientiList.find((c) => c.id === selectedClienteId) ||
+          (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
+        : null;
+      const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
 
-    const payload = {
-      id: initialData ? initialData.id : undefined,
-      id_hub: hubId,
-      id_professionista: selectedStaffId || null,
-      id_rubrica: selectedClienteId || null,
-      id_user: resolvedUserId,
-      titolo: generatedTitle,
-      note: note.trim() || null,
-      stato,
-      agenda: true,
-      ordini: true,
-      tms_inizio: startISO,
-      totale: Number(finalTotalPrice.toFixed(2)),
-      items: items.map((it) => ({
-        id_item: it.id_item,
-        tipo: it.tipo || 'piatto',
-        quantita: it.quantita || 1,
-        prezzo: it.prezzo || 0,
-        tempo_minuti: it.tempo_minuti || 0,
-        note: it.note || null,
-        pagamento: false,
-        nuovo: true,
-      })),
-    };
+      const payload = {
+        id: initialData ? initialData.id : undefined,
+        id_hub: hubId,
+        id_professionista: selectedStaffId || null,
+        id_rubrica: selectedClienteId || null,
+        id_user: resolvedUserId,
+        titolo: generatedTitle,
+        note: note.trim() || null,
+        stato,
+        agenda: true,
+        ordini: true,
+        tms_inizio: startISO,
+        totale: Number(finalTotalPrice.toFixed(2)),
+        items: items.map((it) => ({
+          id_item: it.id_item,
+          tipo: it.tipo || 'piatto',
+          quantita: it.quantita || 1,
+          prezzo: it.prezzo || 0,
+          tempo_minuti: it.tempo_minuti || 0,
+          note: it.note || null,
+          pagamento: false,
+          nuovo: true,
+        })),
+      };
 
-    startTransition(async () => {
       const res = await upsertPrenotazioneAction(payload as any, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante il salvataggio della comanda');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio della comanda');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleDelete = async () => {
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono cancellare le comande.');
       return;
@@ -560,15 +584,27 @@ export default function ComandaDrawer({
     if (!initialData) return;
     if (!confirm('Sei sicuro di voler cancellare questa comanda?')) return;
 
-    startTransition(async () => {
+    actionLockRef.current = true;
+    setIsDeleting(true);
+    setErrorMsg(null);
+
+    try {
       const res = await deletePrenotazioneAction(initialData.id, hubId, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante l\'eliminazione della comanda');
+        actionLockRef.current = false;
+        setIsDeleting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante l\'eliminazione della comanda');
+      actionLockRef.current = false;
+      setIsDeleting(false);
+    }
   };
 
   const getWhatsAppLink = () => {
@@ -591,14 +627,16 @@ export default function ComandaDrawer({
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
       <div
         className="fixed inset-0 cursor-pointer"
-        onClick={onClose}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 animate-slide-left">
+      <div className="relative w-full max-w-full sm:max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 overflow-x-hidden animate-slide-left">
         {/* Header Drawer */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-white dark:bg-slate-900 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-3.5 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 sticky top-0 z-20 overflow-hidden shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <div className="w-10 h-10 rounded-2xl bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center shrink-0 border border-rose-200/60 dark:border-rose-900/40">
               <UtensilsCrossed className="w-5 h-5" />
             </div>
@@ -637,7 +675,8 @@ export default function ComandaDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            disabled={isBusy}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
           >
             <X className="w-5 h-5" />
           </button>
@@ -659,11 +698,11 @@ export default function ComandaDrawer({
             </div>
           )}
 
-          <form id="comanda-form" onSubmit={handleSubmit} className="max-w-full overflow-x-hidden">
-            <fieldset disabled={!isAdmin} className="space-y-4 sm:space-y-5 max-w-full overflow-x-hidden">
+          <form id="comanda-form" onSubmit={handleSubmit} className="w-full min-w-0 max-w-full overflow-x-hidden">
+            <fieldset disabled={!isAdmin} className="w-full min-w-0 max-w-full space-y-4 sm:space-y-5 overflow-x-hidden">
 
               {/* 1. SELEZIONE CLIENTE (OPZIONALE PER COMANDE SALA) */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-rose-500" />
@@ -811,8 +850,8 @@ export default function ComandaDrawer({
                       <button
                         type="button"
                         onClick={() => handleSaveQuickClient()}
-                        disabled={quickLoading || !quickNome.trim()}
-                        className="px-3 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-lg text-xs font-bold"
+                        disabled={quickLoading || !quickNome.trim() || isBusy}
+                        className="px-3 py-1 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white rounded-lg text-xs font-bold cursor-pointer"
                       >
                         {quickLoading ? 'Salvataggio...' : 'Salva in Rubrica'}
                       </button>
@@ -916,10 +955,10 @@ export default function ComandaDrawer({
               </div>
 
               {/* 2. RIFERIMENTO TAVOLO / ASPOSTO & OPERATORE */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <UtensilsCrossed className="w-3.5 h-3.5 text-rose-500" />
+                    <UtensilsCrossed className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     Tavolo / Riferimento Comanda *
                   </label>
                   <input
@@ -928,19 +967,19 @@ export default function ComandaDrawer({
                     placeholder="Es. Tavolo 4, Terrazza, Asporto 13:00..."
                     value={titolo}
                     onChange={(e) => setTitolo(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-rose-500/20"
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-rose-500/20"
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-rose-500" />
+                    <User className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     Cameriere / Addetto Sala
                   </label>
                   <select
                     value={selectedStaffId || ''}
                     onChange={(e) => setSelectedStaffId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
                   >
                     <option value="">-- Sala / Non assegnato --</option>
                     {professionisti.map((p) => (
@@ -953,14 +992,14 @@ export default function ComandaDrawer({
               </div>
 
               {/* STATO COMANDA */}
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   Stato Avanzamento Cucina
                 </label>
                 <select
                   value={stato}
                   onChange={(e) => setStato(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
+                  className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="pending">⏳ In attesa (Da prendere in carico)</option>
                   <option value="confermata">🍳 In preparazione (In cucina)</option>
@@ -970,10 +1009,10 @@ export default function ComandaDrawer({
               </div>
 
               {/* 3. DATA, ORARIO & TEMPI DI PREPARAZIONE */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-rose-500" />
+                    <Clock className="w-3.5 h-3.5 text-rose-500 shrink-0" />
                     Orario Comanda & Tempi Cucina
                   </span>
                   <span className="text-[11px] font-bold text-rose-600 dark:text-rose-400">
@@ -981,8 +1020,8 @@ export default function ComandaDrawer({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Data Comanda
                     </label>
@@ -991,11 +1030,11 @@ export default function ComandaDrawer({
                       required
                       value={dateStr}
                       onChange={(e) => setDateStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Ora Ordinazione
                     </label>
@@ -1004,11 +1043,11 @@ export default function ComandaDrawer({
                       required
                       value={timeStr}
                       onChange={(e) => setTimeStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Uscita Prevista
                     </label>
@@ -1016,7 +1055,7 @@ export default function ComandaDrawer({
                       type="time"
                       readOnly
                       value={calculatedEndTime}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 cursor-default"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-rose-300 dark:border-rose-700 rounded-xl text-xs font-bold text-rose-600 dark:text-rose-400 cursor-default"
                     />
                   </div>
                 </div>
@@ -1037,21 +1076,21 @@ export default function ComandaDrawer({
                 </div>
 
                 {/* Selettore Modulo Cataloghi */}
-                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 min-w-0">
                   <button
                     type="button"
                     onClick={() => {
                       setCatalogTab('piatto');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'piatto'
                         ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <UtensilsCrossed className="w-3 h-3" />
-                    <span>Piatti Menu ({piatti?.length || 0})</span>
+                    <UtensilsCrossed className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Piatti ({piatti?.length || 0})</span>
                   </button>
 
                   <button
@@ -1060,14 +1099,14 @@ export default function ComandaDrawer({
                       setCatalogTab('prodotto');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'prodotto'
                         ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <ShoppingBag className="w-3 h-3" />
-                    <span>Bevande & Prodotti ({prodotti?.length || 0})</span>
+                    <ShoppingBag className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Bevande ({prodotti?.length || 0})</span>
                   </button>
 
                   <button
@@ -1076,14 +1115,14 @@ export default function ComandaDrawer({
                       setCatalogTab('servizio');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'servizio'
                         ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <Wrench className="w-3 h-3" />
-                    <span>Servizi ({servizi?.length || 0})</span>
+                    <Wrench className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Servizi ({servizi?.length || 0})</span>
                   </button>
                 </div>
 
@@ -1230,17 +1269,18 @@ export default function ComandaDrawer({
                     Nessuna portata aggiunta. Scegli piatti dal menu sopra per completare la comanda.
                   </div>
                 ) : (
-                  <div className="space-y-1.5">
+                  <div className="space-y-2 min-w-0 max-w-full">
                     {items.map((it, idx) => (
                       <div
                         key={`${it.tipo}-${it.id_item}-${idx}`}
-                        className="p-2.5 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-1.5 shadow-2xs"
+                        className="p-2.5 sm:p-3 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-xl space-y-2 shadow-2xs min-w-0 max-w-full"
                       >
-                        <div className="flex items-center justify-between gap-2">
+                        {/* Riga 1: Badge + Titolo + Subtotale + Elimina */}
+                        <div className="flex items-start justify-between gap-2 min-w-0">
                           <div className="min-w-0 flex-1">
-                            <div className="flex items-center gap-1.5 flex-wrap">
+                            <div className="flex items-center gap-1.5 flex-wrap min-w-0">
                               <span
-                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider ${
+                                className={`text-[9px] font-bold px-1.5 py-0.5 rounded uppercase tracking-wider shrink-0 ${
                                   it.tipo === 'piatto'
                                     ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 border border-rose-200 dark:border-rose-900/50'
                                     : it.tipo === 'prodotto'
@@ -1250,64 +1290,19 @@ export default function ComandaDrawer({
                               >
                                 {it.tipo === 'piatto' ? 'Piatto' : it.tipo === 'prodotto' ? 'Bevanda' : 'Servizio'}
                               </span>
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                              <span className="text-xs font-bold text-slate-900 dark:text-white break-words min-w-0">
                                 {it.titolo}
                               </span>
                             </div>
-                            <span className="text-[10px] text-slate-400 block mt-0.5">
+                            <span className="text-[10px] text-slate-400 block mt-0.5 tabular-nums">
                               € {Number(it.prezzo).toFixed(2)} cad.
                             </span>
                           </div>
 
-                          {/* Controlli Quantità & Prep Time */}
-                          <div className="flex items-center gap-2 shrink-0">
-                            {/* Stepper Quantità */}
-                            <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateItemQuantity(idx, -1)}
-                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                                title="Riduci quantità"
-                              >
-                                <Minus className="w-3 h-3" />
-                              </button>
-                              <span className="text-xs font-bold px-1 min-w-[20px] text-center text-slate-900 dark:text-white">
-                                {it.quantita || 1}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => handleUpdateItemQuantity(idx, 1)}
-                                className="w-5 h-5 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
-                                title="Aumenta quantità"
-                              >
-                                <Plus className="w-3 h-3" />
-                              </button>
-                            </div>
-
-                            {/* Controllo Tempo Preparazione Cucina */}
-                            <div
-                              className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-0.5"
-                              title="Tempo di preparazione stimato in cucina"
-                            >
-                              <UtensilsCrossed className="w-3 h-3 text-rose-500 shrink-0" />
-                              <input
-                                type="number"
-                                min="0"
-                                step="5"
-                                value={it.tempo_minuti || 0}
-                                onChange={(e) => handleUpdateItemDuration(idx, parseInt(e.target.value) || 0)}
-                                className="w-8 bg-transparent text-xs font-bold text-slate-900 dark:text-white text-right focus:outline-none"
-                              />
-                              <span className="text-[10px] text-slate-400">m</span>
-                            </div>
-
-                            {/* Subtotale Item */}
-                            <div className="text-right min-w-[50px]">
-                              <span className="text-xs font-extrabold text-slate-900 dark:text-white">
-                                € {(Number(it.prezzo) * (it.quantita || 1)).toFixed(2)}
-                              </span>
-                            </div>
-
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="text-xs font-extrabold text-slate-900 dark:text-white tabular-nums">
+                              € {(Number(it.prezzo) * (it.quantita || 1)).toFixed(2)}
+                            </span>
                             <button
                               type="button"
                               onClick={() => handleRemoveItem(idx)}
@@ -1319,14 +1314,56 @@ export default function ComandaDrawer({
                           </div>
                         </div>
 
-                        {/* Note specifiche per la cucina */}
-                        <div className="pt-1 border-t border-slate-100 dark:border-slate-800/60">
+                        {/* Riga 2: Controlli Quantità & Prep Time (wrapping sicuro su smartphone) */}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100 dark:border-slate-800/60">
+                          <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-0.5">
+                            <span className="text-[10px] font-bold text-slate-500 pl-1.5 pr-0.5">Q.tà:</span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateItemQuantity(idx, -1)}
+                              className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                              title="Riduci quantità"
+                            >
+                              <Minus className="w-3 h-3" />
+                            </button>
+                            <span className="text-xs font-bold px-1 min-w-[20px] text-center text-slate-900 dark:text-white tabular-nums">
+                              {it.quantita || 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => handleUpdateItemQuantity(idx, 1)}
+                              className="w-6 h-6 flex items-center justify-center rounded text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-800 transition-colors"
+                              title="Aumenta quantità"
+                            >
+                              <Plus className="w-3 h-3" />
+                            </button>
+                          </div>
+
+                          <div
+                            className="flex items-center gap-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-2 py-1"
+                            title="Tempo di preparazione stimato in cucina"
+                          >
+                            <UtensilsCrossed className="w-3 h-3 text-rose-500 shrink-0" />
+                            <input
+                              type="number"
+                              min="0"
+                              step="5"
+                              value={it.tempo_minuti || 0}
+                              onChange={(e) => handleUpdateItemDuration(idx, parseInt(e.target.value) || 0)}
+                              className="w-10 bg-transparent text-xs font-bold text-slate-900 dark:text-white text-right focus:outline-none tabular-nums"
+                            />
+                            <span className="text-[10px] text-slate-400">m</span>
+                          </div>
+                        </div>
+
+                        {/* Riga 3: Note specifiche per la cucina */}
+                        <div>
                           <input
                             type="text"
                             placeholder="Note cucina (es. ben cotto, senza cipolla, no formaggio, intolleranze)..."
                             value={it.note || ''}
                             onChange={(e) => handleUpdateItemNote(idx, e.target.value)}
-                            className="w-full text-[11px] px-2.5 py-1 bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-rose-500"
+                            className="w-full min-w-0 text-[11px] px-2.5 py-1.5 bg-slate-50/70 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800 rounded-lg text-slate-700 dark:text-slate-300 placeholder-slate-400 focus:outline-none focus:border-rose-500"
                           />
                         </div>
                       </div>
@@ -1409,26 +1446,27 @@ export default function ComandaDrawer({
         </div>
 
         {/* Footer Drawer */}
-        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-2 shrink-0">
-          <div>
+        <div className="p-3.5 sm:p-4 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="min-w-0">
             {initialData && isAdmin ? (
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isPending}
-                className="px-3 py-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1"
+                disabled={isBusy}
+                className="px-3 py-2 text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Elimina Comanda</span>
+                <span className="hidden sm:inline">{isDeleting ? 'Eliminazione...' : 'Elimina Comanda'}</span>
               </button>
             ) : null}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap justify-end min-w-0">
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              disabled={isBusy}
+              className="px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-700 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               Annulla
             </button>
@@ -1437,10 +1475,10 @@ export default function ComandaDrawer({
               <button
                 type="submit"
                 form="comanda-form"
-                disabled={isPending || items.length === 0}
-                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                disabled={isBusy || items.length === 0}
+                className="px-4 py-2 bg-rose-600 hover:bg-rose-700 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white rounded-xl text-xs font-bold shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
               >
-                {isPending ? (
+                {isSubmitting || isPending ? (
                   'Salvataggio...'
                 ) : (
                   <>

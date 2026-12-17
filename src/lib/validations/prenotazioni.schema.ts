@@ -47,6 +47,8 @@ export const ricercaSlotQuerySchema = z.object({
   id_professionista: z.number().optional(),
   id_servizio: z.number().optional(), // Per calcolare la durata specifica dal listino
   durata_minuti_override: z.number().min(5).optional(), // Se si imposta una durata manuale
+  exclude_prenotazione_id: z.number().optional(), // Esclude la prenotazione corrente in modifica
+  tz_offset_minutes: z.number().min(-840).max(840).optional(), // Offset UTC-Local in minuti dal browser
 });
 
 // 4. Schema per il cambio stato rapido

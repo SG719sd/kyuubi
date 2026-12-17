@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useTransition, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, Contact, CalendarCheck, User, Lock } from 'lucide-react';
 import { createRubricaAction, updateRubricaAction } from '@/server/actions/rubrica.actions';
@@ -27,6 +27,9 @@ export default function RubricaDrawer({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const actionLockRef = useRef(false);
+  const isBusy = isSubmitting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<'dati' | 'storico'>(initialTab);
 
@@ -62,44 +65,56 @@ export default function RubricaDrawer({
       setActiveTab('dati');
     }
     setErrorMsg(null);
+    actionLockRef.current = false;
+    setIsSubmitting(false);
   }, [contatto, isOpen, initialTab]);
 
   if (!isOpen) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!isAdmin) return;
+    if (!isAdmin || actionLockRef.current) return;
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload = {
-      id_hub: hubId,
-      id_user: idUser.trim() || null,
-      nome,
-      cognome: cognome || null,
-      telefono: telefono || null,
-      email: email || null,
-      indirizzo: indirizzo || null,
-      note: note || null,
-      is_active: isActive,
-    };
+    try {
+      const payload = {
+        id_hub: hubId,
+        id_user: idUser.trim() || null,
+        nome,
+        cognome: cognome || null,
+        telefono: telefono || null,
+        email: email || null,
+        indirizzo: indirizzo || null,
+        note: note || null,
+        is_active: isActive,
+      };
 
-    let res;
-    if (contatto?.id) {
-      res = await updateRubricaAction(contatto.id, payload, hubSlug);
-    } else {
-      res = await createRubricaAction(payload, hubSlug);
+      let res;
+      if (contatto?.id) {
+        res = await updateRubricaAction(contatto.id, payload, hubSlug);
+      } else {
+        res = await createRubricaAction(payload, hubSlug);
+      }
+
+      if (!res.success) {
+        setErrorMsg(res.error || 'Errore durante il salvataggio');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
+
+      onSaved?.();
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
     }
-
-    if (!res.success) {
-      setErrorMsg(res.error || 'Errore durante il salvataggio');
-      return;
-    }
-
-    onSaved?.();
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
   };
 
   return (
@@ -107,7 +122,9 @@ export default function RubricaDrawer({
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
@@ -133,7 +150,8 @@ export default function RubricaDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer"
+                disabled={isBusy}
+                className="w-9 h-9 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                 aria-label="Chiudi"
               >
                 <X className="w-4 h-4" />
@@ -336,8 +354,8 @@ export default function RubricaDrawer({
             <button
               type="button"
               onClick={onClose}
-              disabled={isPending}
-              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 text-center min-h-[42px] cursor-pointer"
+              disabled={isBusy}
+              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center min-h-[42px] cursor-pointer"
             >
               {activeTab === 'storico' || !isAdmin ? 'Chiudi' : 'Annulla'}
             </button>
@@ -345,10 +363,10 @@ export default function RubricaDrawer({
               <button
                 type="submit"
                 form="rubrica-form"
-                disabled={isPending}
-                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 text-center min-h-[42px] cursor-pointer"
+                disabled={isBusy}
+                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center min-h-[42px] cursor-pointer"
               >
-                {isPending ? 'Salvataggio...' : 'Salva Contatto'}
+                {isBusy ? 'Salvataggio...' : 'Salva Contatto'}
               </button>
             )}
           </div>

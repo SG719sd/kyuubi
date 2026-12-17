@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition } from 'react';
+import { useState, useEffect, useTransition, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { X, UserCheck, RotateCcw } from 'lucide-react';
 import {
@@ -25,6 +25,10 @@ export default function ServizioProfessionistaDrawer({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isResetting, setIsResetting] = useState(false);
+  const actionLockRef = useRef(false);
+  const isBusy = isSubmitting || isResetting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const custom = servizio?.custom;
@@ -52,49 +56,75 @@ export default function ServizioProfessionistaDrawer({
       setIsActive(c ? Boolean(c.is_active) : true);
     }
     setErrorMsg(null);
+    actionLockRef.current = false;
+    setIsSubmitting(false);
+    setIsResetting(false);
   }, [servizio, isOpen]);
 
   if (!isOpen || !servizio) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload = {
-      id_hub: hubId,
-      id_professionista: idProfessionista,
-      id_servizio: servizio.id,
-      prezzo_personalizzato: useCustomPrezzo ? Number(prezzoCustom) : null,
-      tempo_minuti_personalizzato: useCustomTempo ? Number(tempoCustom) : null,
-      is_active: isActive,
-    };
+    try {
+      const payload = {
+        id_hub: hubId,
+        id_professionista: idProfessionista,
+        id_servizio: servizio.id,
+        prezzo_personalizzato: useCustomPrezzo ? Number(prezzoCustom) : null,
+        tempo_minuti_personalizzato: useCustomTempo ? Number(tempoCustom) : null,
+        is_active: isActive,
+      };
 
-    const res = await saveProfessionistaServizioAction(payload, hubSlug);
+      const res = await saveProfessionistaServizioAction(payload, hubSlug);
 
-    if (!res.success) {
-      setErrorMsg(res.error || 'Errore durante il salvataggio');
-      return;
+      if (!res.success) {
+        setErrorMsg(res.error || 'Errore durante il salvataggio');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
+        return;
+      }
+
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
     }
-
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
   };
 
   const handleReset = async () => {
-    if (!custom?.id || !confirm('Vuoi ripristinare le impostazioni predefinite del servizio per questo professionista?')) return;
+    if (!custom?.id || actionLockRef.current) return;
+    if (!confirm('Vuoi ripristinare le impostazioni predefinite del servizio per questo professionista?')) return;
+    actionLockRef.current = true;
+    setIsResetting(true);
+    setErrorMsg(null);
 
-    const res = await deleteProfessionistaServizioAction(custom.id, hubSlug);
-    if (!res.success) {
-      setErrorMsg(res.error || 'Errore durante il ripristino');
-      return;
+    try {
+      const res = await deleteProfessionistaServizioAction(custom.id, hubSlug);
+      if (!res.success) {
+        setErrorMsg(res.error || 'Errore durante il ripristino');
+        actionLockRef.current = false;
+        setIsResetting(false);
+        return;
+      }
+
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il ripristino');
+      actionLockRef.current = false;
+      setIsResetting(false);
     }
-
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
   };
 
   return (
@@ -102,7 +132,9 @@ export default function ServizioProfessionistaDrawer({
       {/* Backdrop */}
       <div 
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" 
-        onClick={onClose} 
+        onClick={() => {
+          if (!isBusy) onClose();
+        }} 
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
@@ -120,8 +152,10 @@ export default function ServizioProfessionistaDrawer({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
+              disabled={isBusy}
+              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <X className="w-4 h-4" />
             </button>
@@ -216,11 +250,11 @@ export default function ServizioProfessionistaDrawer({
               <button
                 type="button"
                 onClick={handleReset}
-                disabled={isPending}
-                className="px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl font-semibold transition-all flex items-center gap-1.5 shrink-0"
+                disabled={isBusy}
+                className="px-3 py-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl font-semibold transition-all flex items-center gap-1.5 shrink-0 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline">Ripristina Default</span>
+                <span className="hidden xs:inline">{isResetting ? 'Ripristino...' : 'Ripristina Default'}</span>
               </button>
             ) : <div />}
 
@@ -228,18 +262,18 @@ export default function ServizioProfessionistaDrawer({
               <button
                 type="button"
                 onClick={onClose}
-                disabled={isPending}
-                className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 text-center"
+                disabled={isBusy}
+                className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
               >
                 Annulla
               </button>
               <button
                 type="submit"
                 form="prof-servizio-form"
-                disabled={isPending}
-                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-xs transition-all disabled:opacity-50 text-center"
+                disabled={isBusy}
+                className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
               >
-                {isPending ? 'Salvataggio...' : 'Salva'}
+                {isSubmitting || isPending ? 'Salvataggio...' : 'Salva'}
               </button>
             </div>
           </div>

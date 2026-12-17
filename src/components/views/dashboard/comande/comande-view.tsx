@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useTransition, useCallback } from 'react';
+import { useState, useEffect, useMemo, useTransition, useCallback, useRef } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import {
@@ -59,10 +59,13 @@ export default function ComandeView({
   isAdmin,
 }: Props) {
   const router = useRouter();
-  const [isPending, startTransition] = useTransition();
+  const [, startTransition] = useTransition();
   const [comandeList, setComandeList] = useState(initialPrenotazioni);
   const [hasLoadedFullHistory, setHasLoadedFullHistory] = useState(!initialWindow);
   const [isLoadingHistory, setIsLoadingHistory] = useState(false);
+  const historyLockRef = useRef(false);
+  const statusLockRef = useRef<Set<number>>(new Set());
+  const [pendingStatusIds, setPendingStatusIds] = useState<number[]>([]);
 
   useEffect(() => {
     if (!hasLoadedFullHistory || !initialWindow) {
@@ -84,7 +87,8 @@ export default function ComandeView({
   }, [initialPrenotazioni, hasLoadedFullHistory, initialWindow]);
 
   const loadFullHistory = useCallback(async () => {
-    if (hasLoadedFullHistory || isLoadingHistory) return;
+    if (hasLoadedFullHistory || historyLockRef.current) return;
+    historyLockRef.current = true;
     setIsLoadingHistory(true);
     try {
       const res = await listPrenotazioniAction(hubId, { limit: 1500 });
@@ -93,9 +97,10 @@ export default function ComandeView({
         setHasLoadedFullHistory(true);
       }
     } finally {
+      historyLockRef.current = false;
       setIsLoadingHistory(false);
     }
-  }, [hasLoadedFullHistory, isLoadingHistory, hubId]);
+  }, [hasLoadedFullHistory, hubId]);
 
   const handleBookingRescheduled = useCallback(
     (
@@ -196,19 +201,43 @@ export default function ComandeView({
     [piattiMap]
   );
 
-  const handleQuickStatusChange = (id: number, nextStato: string) => {
-    if (!isAdmin) return;
+  const handleQuickStatusChange = async (id: number, nextStato: string) => {
+    if (!isAdmin || statusLockRef.current.has(id)) return;
+    statusLockRef.current.add(id);
+    setPendingStatusIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+
+    let previousStato: PrenotazioneWithDetails['stato'] | undefined;
     setComandeList((prev) =>
-      prev.map((p) => (p.id === id ? { ...p, stato: nextStato as any } : p))
+      prev.map((p) => {
+        if (p.id === id) {
+          previousStato = p.stato;
+          return { ...p, stato: nextStato as any };
+        }
+        return p;
+      })
     );
-    startTransition(async () => {
+
+    try {
       const res = await cambioStatoPrenotazioneAction(id, hubId, nextStato, hubSlug);
       if (res.success) {
-        router.refresh();
-      } else {
-        setComandeList(initialPrenotazioni);
+        startTransition(() => {
+          router.refresh();
+        });
+      } else if (previousStato !== undefined) {
+        setComandeList((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, stato: previousStato! } : p))
+        );
       }
-    });
+    } catch {
+      if (previousStato !== undefined) {
+        setComandeList((prev) =>
+          prev.map((p) => (p.id === id ? { ...p, stato: previousStato! } : p))
+        );
+      }
+    } finally {
+      statusLockRef.current.delete(id);
+      setPendingStatusIds((prev) => prev.filter((item) => item !== id));
+    }
   };
 
   // Filtra solo le prenotazioni che contengono piatti (Comande)
@@ -287,9 +316,9 @@ export default function ComandeView({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-6 animate-fade-in">
+    <div className="w-full min-w-0 max-w-full overflow-x-clip space-y-4 sm:space-y-6 animate-fade-in">
       {/* Switcher Modalità di Vista & Nuova Comanda */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-2.5 sm:p-3 shadow-2xs flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 min-w-0">
         <div className="bg-slate-100 dark:bg-slate-800/80 p-1 rounded-xl flex items-center gap-1 overflow-x-auto no-scrollbar">
           <button
             type="button"
@@ -435,12 +464,12 @@ export default function ComandeView({
           </div>
 
           {/* Select Dropdowns: Stato e Cameriere/Operatore */}
-          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-xs min-w-0">
+            <div className="flex items-center gap-2 flex-wrap w-full sm:w-auto min-w-0">
               <select
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
               >
                 <option value="tutti">Tutti gli stati</option>
                 <option value="pending">⏳ In attesa / Da preparare</option>
@@ -452,7 +481,7 @@ export default function ComandeView({
               <select
                 value={staffFilter}
                 onChange={(e) => setStaffFilter(e.target.value)}
-                className="px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
+                className="w-full sm:w-auto min-w-0 max-w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-1 focus:ring-rose-500 cursor-pointer"
               >
                 <option value="tutti">Tutti gli addetti / camerieri</option>
                 {professionisti.map((p) => (
@@ -526,16 +555,16 @@ export default function ComandeView({
                       </div>
 
                       {/* Portate ordinate con note per la cucina */}
-                      <div className="flex flex-wrap gap-1.5 pt-0.5">
+                      <div className="flex flex-wrap gap-1.5 pt-0.5 min-w-0 max-w-full">
                         {dishItems.map((dish, i) => (
                           <div
                             key={`${dish.id_item}-${i}`}
-                            className="text-[11px] px-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg flex items-center gap-1.5 text-slate-800 dark:text-slate-200"
+                            className="max-w-full text-[11px] px-2 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg flex flex-wrap items-center gap-1.5 text-slate-800 dark:text-slate-200 min-w-0"
                           >
-                            <span className="font-extrabold text-rose-600 dark:text-rose-400">{dish.quantita || 1}x</span>
-                            <span className="font-medium truncate max-w-[150px]">{getDishTitle(dish.id_item)}</span>
+                            <span className="font-extrabold text-rose-600 dark:text-rose-400 shrink-0">{dish.quantita || 1}x</span>
+                            <span className="font-medium truncate max-w-[160px] sm:max-w-[200px]">{getDishTitle(dish.id_item)}</span>
                             {dish.note && (
-                              <span className="text-[10px] italic text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-1 rounded">
+                              <span className="text-[10px] italic text-amber-600 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-1 rounded break-words max-w-full">
                                 ({dish.note})
                               </span>
                             )}
@@ -574,7 +603,7 @@ export default function ComandeView({
                   </div>
 
                   {/* Orari, Prezzo & Azioni Rapide */}
-                  <div className="flex items-center justify-between md:justify-end gap-4 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800 shrink-0">
+                  <div className="flex flex-wrap items-center justify-between md:justify-end gap-3 sm:gap-4 border-t md:border-t-0 pt-3 md:pt-0 border-slate-100 dark:border-slate-800 shrink-0 min-w-0">
                     <div className="text-left md:text-right">
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white flex items-center md:justify-end gap-1">
                         <Clock className="w-3.5 h-3.5 text-rose-500" />
@@ -592,13 +621,13 @@ export default function ComandeView({
                     </div>
 
                     {/* Quick actions buttons */}
-                    <div className="flex items-center gap-1.5">
+                    <div className="flex items-center gap-1.5 flex-wrap">
                       {isAdmin && comanda.stato === 'pending' && (
                         <button
                           type="button"
                           onClick={() => handleQuickStatusChange(comanda.id, 'confermata')}
-                          disabled={isPending}
-                          className="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                          disabled={pendingStatusIds.includes(comanda.id)}
+                          className="px-2.5 py-1.5 bg-amber-50 dark:bg-amber-950/40 hover:bg-amber-100 text-amber-700 dark:text-amber-300 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                           title="Avvia preparazione"
                         >
                           In Cucina
@@ -609,8 +638,8 @@ export default function ComandeView({
                         <button
                           type="button"
                           onClick={() => handleQuickStatusChange(comanda.id, 'completata')}
-                          disabled={isPending}
-                          className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600 text-xs font-bold rounded-xl transition-colors cursor-pointer"
+                          disabled={pendingStatusIds.includes(comanda.id)}
+                          className="px-2.5 py-1.5 bg-emerald-50 dark:bg-emerald-950/40 hover:bg-emerald-100 text-emerald-600 text-xs font-bold rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                           title="Segna comanda servita"
                         >
                           Servita

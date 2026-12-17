@@ -96,7 +96,7 @@ export default async function DashboardPage() {
 
             <Link
               href="/dashboard/hubs/nuovo"
-              className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-500 hover:to-blue-500 text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/20 transition-all transform active:scale-[0.98]"
+              className="inline-flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-sky-600 via-blue-600 to-indigo-600 hover:from-sky-500 hover:to-blue-500 text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/20 transition-all"
             >
               <Plus className="w-4 h-4" />
               <span>CREA NUOVO HUB</span>
@@ -161,7 +161,7 @@ export default async function DashboardPage() {
                 </div>
                 <Link
                   href="/dashboard/hubs/nuovo"
-                  className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-indigo-500 text-white text-xs font-extrabold rounded-2xl transition-all shadow-lg shadow-sky-600/20 transform active:scale-[0.98]"
+                  className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-indigo-500 text-white text-xs font-extrabold rounded-2xl transition-all shadow-lg shadow-sky-600/20"
                 >
                   <Plus className="w-4 h-4" />
                   <span>CREA IL TUO PRIMO HUB</span>

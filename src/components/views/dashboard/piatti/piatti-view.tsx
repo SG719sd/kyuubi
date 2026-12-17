@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ImageFallback } from '@/components/ui/image-fallback';
 import { PiattoItem } from '@/lib/validations/piatti';
+import { CatalogFlags } from '../catalog-flags';
 
 const PiattoDrawer = dynamic(() => import('./piatto-drawer'), {
   ssr: false,
@@ -344,20 +345,13 @@ function RenderList({
             key={piatto.id}
             className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4 relative overflow-hidden"
           >
-            <div className="absolute top-4 right-4 flex items-center gap-1.5">
-              {piatto.preferito && (
-                <span className="text-amber-500 text-xs bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full font-medium">★</span>
-              )}
-              <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
-                piatto.is_disponibile 
-                  ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' 
-                  : 'bg-rose-50 dark:bg-rose-950/40 text-rose-700 dark:text-rose-400'
-              }`}>
-                {piatto.is_disponibile ? 'Disponibile' : 'Esaurito'}
-              </span>
-            </div>
+            {piatto.preferito && (
+              <div className="absolute top-4 right-4">
+                <span className="text-amber-500 text-xs bg-amber-50 dark:bg-amber-950/40 px-2 py-0.5 rounded-full font-medium" title="Preferito">★</span>
+              </div>
+            )}
 
-            <div className="flex items-start gap-3.5 pr-16">
+            <div className={`flex items-start gap-3.5 ${piatto.preferito ? 'pr-8' : ''}`}>
               <div className="w-12 h-12 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-100 dark:border-indigo-900/50 overflow-hidden flex items-center justify-center font-bold text-indigo-600 dark:text-indigo-400 shrink-0 shadow-inner">
                 <ImageFallback
                   src={piatto.immagine}
@@ -375,11 +369,23 @@ function RenderList({
               </div>
             </div>
 
-            {/* Badges */}
-            <div className="flex flex-wrap gap-1">
-              {piatto.is_vegetariano && <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-lg border border-emerald-100 dark:border-emerald-900/40">Vegetariano</span>}
-              {piatto.is_vegano && <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-lg border border-emerald-100 dark:border-emerald-900/40">Vegano</span>}
-              {piatto.is_gluten_free && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 px-2 py-0.5 rounded-lg border border-amber-100 dark:border-amber-900/40">Gluten Free</span>}
+            <div className="space-y-2">
+              <CatalogFlags
+                isActive={piatto.is_active}
+                pubblico={piatto.pubblico}
+                isDisponibile={piatto.is_disponibile}
+                hasDisponibile
+                prenotabile={piatto.prenotabile}
+              />
+
+              {/* Badges Dietetici */}
+              {(piatto.is_vegetariano || piatto.is_vegano || piatto.is_gluten_free) && (
+                <div className="flex flex-wrap gap-1">
+                  {piatto.is_vegetariano && <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-lg border border-emerald-100 dark:border-emerald-900/40">Vegetariano</span>}
+                  {piatto.is_vegano && <span className="text-[10px] bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 px-2 py-0.5 rounded-lg border border-emerald-100 dark:border-emerald-900/40">Vegano</span>}
+                  {piatto.is_gluten_free && <span className="text-[10px] bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 px-2 py-0.5 rounded-lg border border-amber-100 dark:border-amber-900/40">Gluten Free</span>}
+                </div>
+              )}
             </div>
 
             <div className="flex items-center justify-between bg-slate-50 dark:bg-slate-950/50 p-3 rounded-xl border border-slate-100 dark:border-slate-800 text-xs">
@@ -423,20 +429,21 @@ function RenderList({
                 />
               </div>
 
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-xs text-slate-900 dark:text-white truncate">{piatto.titolo}</h3>
                   {piatto.preferito && <span className="text-amber-500 text-xs">★</span>}
-                  <span className={`text-[9px] font-semibold px-1.5 py-0.2 rounded-full ${
-                    piatto.is_disponibile 
-                      ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' 
-                      : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
-                  }`}>
-                    {piatto.is_disponibile ? 'Disp.' : 'Esaurito'}
-                  </span>
+                  <CatalogFlags
+                    isActive={piatto.is_active}
+                    pubblico={piatto.pubblico}
+                    isDisponibile={piatto.is_disponibile}
+                    hasDisponibile
+                    prenotabile={piatto.prenotabile}
+                    compact
+                  />
                 </div>
 
-                <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-0.5">
+                <div className="flex items-center gap-2 text-[11px] text-slate-500">
                   <span className="text-indigo-600 dark:text-indigo-400 font-medium">{piatto.categoria || 'Generale'}</span>
                   {piatto.descrizione && (
                     <>
@@ -471,49 +478,52 @@ function RenderList({
   // 3. VISTA SOLO TESTO (Massima densità)
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden shadow-xs">
-      <table className="w-full text-left text-xs border-collapse">
-        <thead>
-          <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px] font-semibold">
-            <th className="py-2.5 px-4">Titolo</th>
-            <th className="py-2.5 px-4">Categoria</th>
-            <th className="py-2.5 px-4">Stato</th>
-            <th className="py-2.5 px-4 text-right">Prezzo</th>
-            {isAdmin && <th className="py-2.5 px-4 text-right">Azioni</th>}
-          </tr>
-        </thead>
-        <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-          {items.map((piatto) => (
-            <tr key={piatto.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-all">
-              <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
-                {piatto.titolo} {piatto.preferito && <span className="text-amber-500">★</span>}
-              </td>
-              <td className="py-2.5 px-4 text-slate-500">{piatto.categoria || 'Generale'}</td>
-              <td className="py-2.5 px-4">
-                <span className={`text-[10px] font-medium px-2 py-0.5 rounded-full ${
-                  piatto.is_disponibile 
-                    ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400' 
-                    : 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400'
-                }`}>
-                  {piatto.is_disponibile ? 'Disponibile' : 'Esaurito'}
-                </span>
-              </td>
-              <td className="py-2.5 px-4 text-right font-bold text-slate-900 dark:text-white tabular-nums">
-                € {Number(piatto.prezzo).toFixed(2)}
-              </td>
-              {isAdmin && (
-                <td className="py-2.5 px-4 text-right">
-                  <button
-                    onClick={() => onEdit(piatto)}
-                    className="text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 font-semibold cursor-pointer"
-                  >
-                    Modifica
-                  </button>
-                </td>
-              )}
+      <div className="overflow-x-auto">
+        <table className="w-full text-left text-xs border-collapse">
+          <thead>
+            <tr className="bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-400 uppercase text-[10px] font-semibold">
+              <th className="py-2.5 px-4">Titolo</th>
+              <th className="py-2.5 px-4">Categoria</th>
+              <th className="py-2.5 px-4">Flag</th>
+              <th className="py-2.5 px-4 text-right">Prezzo</th>
+              {isAdmin && <th className="py-2.5 px-4 text-right">Azioni</th>}
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+            {items.map((piatto) => (
+              <tr key={piatto.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-all">
+                <td className="py-2.5 px-4 font-bold text-slate-900 dark:text-white">
+                  {piatto.titolo} {piatto.preferito && <span className="text-amber-500">★</span>}
+                </td>
+                <td className="py-2.5 px-4 text-slate-500">{piatto.categoria || 'Generale'}</td>
+                <td className="py-2.5 px-4">
+                  <CatalogFlags
+                    isActive={piatto.is_active}
+                    pubblico={piatto.pubblico}
+                    isDisponibile={piatto.is_disponibile}
+                    hasDisponibile
+                    prenotabile={piatto.prenotabile}
+                    compact
+                  />
+                </td>
+                <td className="py-2.5 px-4 text-right font-bold text-slate-900 dark:text-white tabular-nums">
+                  € {Number(piatto.prezzo).toFixed(2)}
+                </td>
+                {isAdmin && (
+                  <td className="py-2.5 px-4 text-right">
+                    <button
+                      onClick={() => onEdit(piatto)}
+                      className="text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 font-semibold cursor-pointer"
+                    >
+                      Modifica
+                    </button>
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

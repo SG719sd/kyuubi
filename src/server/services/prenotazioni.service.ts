@@ -309,7 +309,15 @@ export class PrenotazioniService {
    */
   static async calcolaSlotDisponibili(query: RicercaSlotQueryInput) {
     const validated = ricercaSlotQuerySchema.parse(query);
-    const { id_hub, data, id_professionista, id_servizio, durata_minuti_override } = validated;
+    const {
+      id_hub,
+      data,
+      id_professionista,
+      id_servizio,
+      durata_minuti_override,
+      exclude_prenotazione_id,
+      tz_offset_minutes = -60,
+    } = validated;
 
     // Determina la durata richiesta
     let durata = durata_minuti_override || 30;
@@ -320,12 +328,19 @@ export class PrenotazioniService {
       }
     }
 
-    // 1. Recupera gli orari di apertura dell'Hub per quel giorno della settimana
-    const targetDate = new Date(data);
-    const dayOfWeek = targetDate.getDay(); // 0 = Domenica, 1 = Lunedi, ..., 6 = Sabato
+    // Parsing sicuro YYYY-MM-DD indipendente dal fuso orario del server
+    const [year, month, day] = data.split('-').map(Number);
+    const dayOfWeek = new Date(Date.UTC(year, month - 1, day)).getUTCDay(); // 0 = Domenica .. 6 = Sabato
     const orari = await OrariService.listOrari(id_hub);
 
-    let orarioGiorno: (typeof orari)[0] | null = null;
+    let orarioGiorno: {
+      ora_inizio_1: string | null;
+      ora_fine_1: string | null;
+      ora_inizio_2: string | null;
+      ora_fine_2: string | null;
+      is_chiuso?: boolean;
+    } | null = null;
+    let usingDefaultHours = false;
 
     if (id_professionista) {
       const prof = await ProfessionistiRepository.getById(id_professionista, id_hub);
@@ -333,7 +348,6 @@ export class PrenotazioniService {
         throw new Error('Professionista non appartenente a questo Hub');
       }
 
-      // Cerca se esiste un orario configurato specificamente per questo professionista
       const orarioProf = orari.find(
         (o) =>
           Number(o.id_professionista) === Number(id_professionista) &&
@@ -341,19 +355,18 @@ export class PrenotazioniService {
       );
 
       if (orarioProf) {
-        // Se il professionista ha un orario configurato ma è chiuso o senza ore
         if (orarioProf.is_chiuso || !orarioProf.ora_inizio_1 || !orarioProf.ora_fine_1) {
           return {
             aperto: false,
             slotLiberi: [],
-            motivo: 'Il professionista selezionato non è in servizio o è chiuso in questa data',
+            motivo: 'Il professionista selezionato non è in servizio o è chiuso in questa data.',
           };
         }
         orarioGiorno = orarioProf;
       }
     }
 
-    // Se non c'è un orario specifico del professionista, ripiega sull'orario generale dell'Hub
+    // Ripiega sull'orario generale dell'Hub
     if (!orarioGiorno) {
       const orarioHub = orari.find(
         (o) =>
@@ -361,28 +374,50 @@ export class PrenotazioniService {
           o.giorno_settimana === dayOfWeek
       );
 
-      if (!orarioHub || orarioHub.is_chiuso || !orarioHub.ora_inizio_1 || !orarioHub.ora_fine_1) {
-        return {
-          aperto: false,
-          slotLiberi: [],
-          motivo: "L'Hub è chiuso nel giorno selezionato",
+      if (orarioHub) {
+        if (orarioHub.is_chiuso || !orarioHub.ora_inizio_1 || !orarioHub.ora_fine_1) {
+          return {
+            aperto: false,
+            slotLiberi: [],
+            motivo: "L'Hub risulta chiuso nel giorno selezionato.",
+          };
+        }
+        orarioGiorno = orarioHub;
+      } else {
+        // Nessun orario configurato per questo giorno: usa fascia operativa standard 08:00-20:00
+        usingDefaultHours = true;
+        orarioGiorno = {
+          ora_inizio_1: '08:00',
+          ora_fine_1: '20:00',
+          ora_inizio_2: null,
+          ora_fine_2: null,
         };
       }
-      orarioGiorno = orarioHub;
     }
 
-    // 2. Recupera prenotazioni occupate per quel giorno
-    const dayStartISO = new Date(data + 'T00:00:00.000Z').toISOString();
-    const dayEndISO = new Date(data + 'T23:59:59.999Z').toISOString();
+    // Converte ora locale del client -> millisecondi UTC usando tz_offset_minutes (UTC - Local)
+    const offsetMs = tz_offset_minutes * 60 * 1000;
+    const localToUtcMs = (h: number, m: number) =>
+      Date.UTC(year, month - 1, day, h, m, 0, 0) + offsetMs;
 
-    const occupied = await PrenotazioniRepository.findOccupiedSlots(
+    const queryStartISO = new Date(localToUtcMs(0, 0) - 12 * 60 * 60 * 1000).toISOString();
+    const queryEndISO = new Date(localToUtcMs(23, 59) + 60 * 1000).toISOString();
+
+    const occupiedRaw = await PrenotazioniRepository.findOccupiedSlots(
       id_hub,
-      dayStartISO,
-      dayEndISO,
+      queryStartISO,
+      queryEndISO,
       id_professionista
     );
 
-    // Costruisci i turni di apertura (Turno 1 obbligatorio, Turno 2 facoltativo)
+    const occupied = occupiedRaw.filter((occ) => {
+      if (exclude_prenotazione_id && occ.id === exclude_prenotazione_id) return false;
+      if (!occ.tms_inizio) return false;
+      if (occ.ordini === true && (!occ.tempo_minuti || occ.tempo_minuti === 0)) return false;
+      return true;
+    });
+
+    // Costruisci i turni di apertura
     const turni: Array<{ inizio: string; fine: string }> = [];
     if (orarioGiorno.ora_inizio_1 && orarioGiorno.ora_fine_1) {
       turni.push({ inizio: orarioGiorno.ora_inizio_1, fine: orarioGiorno.ora_fine_1 });
@@ -392,53 +427,58 @@ export class PrenotazioniService {
     }
 
     const slotStepMinutes = 15;
+    const durataMs = durata * 60 * 1000;
     const slotList: { inizio: string; fine: string; disponibile: boolean }[] = [];
     const pad = (n: number) => String(n).padStart(2, '0');
+    const formatLocalFromUtcMs = (utcMs: number) => {
+      const d = new Date(utcMs - offsetMs);
+      return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+    };
 
     for (const turno of turni) {
       const [startHour, startMinute] = turno.inizio.split(':').map(Number);
       const [endHour, endMinute] = turno.fine.split(':').map(Number);
 
-      const shiftStart = new Date(data);
-      shiftStart.setHours(startHour, startMinute, 0, 0);
+      const shiftStartMs = localToUtcMs(startHour || 0, startMinute || 0);
+      const shiftEndMs = localToUtcMs(endHour || 0, endMinute || 0);
 
-      const shiftEnd = new Date(data);
-      shiftEnd.setHours(endHour, endMinute, 0, 0);
+      let currentSlotStartMs = shiftStartMs;
 
-      let currentSlotStart = new Date(shiftStart.getTime());
+      while (currentSlotStartMs + durataMs <= shiftEndMs) {
+        const currentSlotEndMs = currentSlotStartMs + durataMs;
 
-      while (currentSlotStart.getTime() + durata * 60 * 1000 <= shiftEnd.getTime()) {
-        const currentSlotEnd = new Date(currentSlotStart.getTime() + durata * 60 * 1000);
-
-        // Verifica se si sovrappone a una prenotazione esistente
         const isOverlap = occupied.some((occ) => {
-          if (!occ.tms_inizio || !occ.tms_fine) return false;
-          const occStart = new Date(occ.tms_inizio).getTime();
-          const occEnd = new Date(occ.tms_fine).getTime();
+          const occStart = new Date(occ.tms_inizio!).getTime();
+          if (Number.isNaN(occStart)) return false;
+          const occEnd = occ.tms_fine
+            ? new Date(occ.tms_fine).getTime()
+            : occStart + Math.max(occ.tempo_minuti || 30, 15) * 60 * 1000;
 
-          return (
-            currentSlotStart.getTime() < occEnd &&
-            currentSlotEnd.getTime() > occStart
-          );
+          return currentSlotStartMs < occEnd && currentSlotEndMs > occStart;
         });
 
-        const startStr = `${pad(currentSlotStart.getHours())}:${pad(currentSlotStart.getMinutes())}`;
-        const endStr = `${pad(currentSlotEnd.getHours())}:${pad(currentSlotEnd.getMinutes())}`;
-
         slotList.push({
-          inizio: startStr,
-          fine: endStr,
+          inizio: formatLocalFromUtcMs(currentSlotStartMs),
+          fine: formatLocalFromUtcMs(currentSlotEndMs),
           disponibile: !isOverlap,
         });
 
-        currentSlotStart = new Date(currentSlotStart.getTime() + slotStepMinutes * 60 * 1000);
+        currentSlotStartMs += slotStepMinutes * 60 * 1000;
       }
     }
+
+    const slotLiberi = slotList.filter((s) => s.disponibile);
 
     return {
       aperto: true,
       durataRichiestaMinuti: durata,
-      slotLiberi: slotList.filter((s) => s.disponibile),
+      usandoOrariDefault: usingDefaultHours,
+      motivo: usingDefaultHours
+        ? 'Orari non ancora configurati in Gestione Orari: fascia standard 08:00–20:00.'
+        : slotLiberi.length === 0
+        ? 'Tutti gli slot risultano occupati per questa data e durata.'
+        : undefined,
+      slotLiberi,
       tuttiSlot: slotList,
     };
   }

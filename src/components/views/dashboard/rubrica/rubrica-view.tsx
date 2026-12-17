@@ -52,6 +52,8 @@ export default function RubricaView({
 
   const requestSeqRef = useRef(0);
   const lastFetchedSearchRef = useRef<string>(initialSearch);
+  const deleteLockRef = useRef<Set<number>>(new Set());
+  const [deletingIds, setDeletingIds] = useState<number[]>([]);
 
   // Sincronizza se cambiano i dati iniziali da SSR
   useEffect(() => {
@@ -160,11 +162,19 @@ export default function RubricaView({
   };
 
   const handleDelete = async (id: number, nome: string) => {
+    if (!isAdmin || deleteLockRef.current.has(id)) return;
     if (!confirm(`Sei sicuro di voler eliminare "${nome}" dalla rubrica?`)) return;
-    const res = await deleteRubricaAction(id, hubSlug);
-    if (res.success) {
-      const nextPage = items.length === 1 && safePage > 1 ? safePage - 1 : safePage;
-      await fetchPage(nextPage, search, pageSize);
+    deleteLockRef.current.add(id);
+    setDeletingIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+    try {
+      const res = await deleteRubricaAction(id, hubSlug);
+      if (res.success) {
+        const nextPage = items.length === 1 && safePage > 1 ? safePage - 1 : safePage;
+        await fetchPage(nextPage, search, pageSize);
+      }
+    } finally {
+      deleteLockRef.current.delete(id);
+      setDeletingIds((prev) => prev.filter((item) => item !== id));
     }
   };
 
@@ -211,8 +221,9 @@ export default function RubricaView({
                 <span className="text-[11px] text-slate-400">Mostra:</span>
                 <select
                   value={pageSize}
+                  disabled={isLoadingPage}
                   onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                  className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer"
+                  className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs rounded-lg px-2 py-1 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <option value={12}>12</option>
                   <option value={24}>24</option>
@@ -231,8 +242,9 @@ export default function RubricaView({
             {totalItems > 12 && (
               <select
                 value={pageSize}
+                disabled={isLoadingPage}
                 onChange={(e) => handlePageSizeChange(Number(e.target.value))}
-                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs rounded-lg px-2 py-1"
+                className="bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 text-xs rounded-lg px-2 py-1 disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <option value={12}>12</option>
                 <option value={24}>24</option>
@@ -356,11 +368,16 @@ export default function RubricaView({
                   {isAdmin && (
                     <button
                       type="button"
+                      disabled={deletingIds.includes(contatto.id)}
                       onClick={() => handleDelete(contatto.id, `${contatto.nome} ${contatto.cognome || ''}`)}
-                      className="p-2 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center"
+                      className="p-2 text-slate-500 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-xl transition-all cursor-pointer min-w-[40px] min-h-[40px] flex items-center justify-center disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                       title="Elimina"
                     >
-                      <Trash2 className="w-4 h-4" />
+                      {deletingIds.includes(contatto.id) ? (
+                        <Loader2 className="w-4 h-4 animate-spin text-rose-500" />
+                      ) : (
+                        <Trash2 className="w-4 h-4" />
+                      )}
                     </button>
                   )}
                 </div>

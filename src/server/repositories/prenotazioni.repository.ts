@@ -395,7 +395,7 @@ export class PrenotazioniRepository {
 
     let query = supabase
       .from('prenotazioni')
-      .select('id, tms_inizio, tms_fine, tempo_minuti, id_professionista, stato')
+      .select('id, tms_inizio, tms_fine, tempo_minuti, id_professionista, stato, ordini')
       .eq('id_hub', hubId)
       .neq('stato', 'cancellata')
       .is('deleted_at', null)

@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { updateProfileAction, deleteAccountAction } from '@/server/actions/user.actions';
 import CopyButton from '@/components/layout/copy-button';
 import { 
@@ -34,25 +34,60 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
   const [deleteLoading, setDeleteLoading] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [feedback, setFeedback] = useState<{ type: 'error' | 'success'; message: string } | null>(null);
+  const updateLockRef = useRef(false);
+  const deleteLockRef = useRef(false);
 
-  async function handleUpdate(formData: FormData) {
+  async function handleUpdate(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    if (updateLockRef.current) return;
+
+    updateLockRef.current = true;
     setLoading(true);
     setFeedback(null);
 
-    const res = await updateProfileAction(formData);
+    try {
+      const formData = new FormData(e.currentTarget);
+      const res = await updateProfileAction(formData);
 
-    if (res?.error) {
-      setFeedback({ type: 'error', message: res.error });
-    } else if (res?.success) {
-      setFeedback({ type: 'success', message: res.success });
+      if (res?.error) {
+        setFeedback({ type: 'error', message: res.error });
+      } else if (res?.success) {
+        setFeedback({ type: 'success', message: res.success });
+      }
+    } catch {
+      setFeedback({ type: 'error', message: 'Errore imprevisto durante il salvataggio.' });
+    } finally {
+      updateLockRef.current = false;
+      setLoading(false);
     }
-
-    setLoading(false);
   }
 
   async function handleDeleteAccount() {
+    if (deleteLockRef.current) return;
+
+    deleteLockRef.current = true;
     setDeleteLoading(true);
-    await deleteAccountAction();
+    let redirecting = false;
+
+    try {
+      await deleteAccountAction();
+    } catch (err: unknown) {
+      const digest =
+        typeof err === 'object' && err !== null && 'digest' in err
+          ? String((err as { digest?: unknown }).digest)
+          : '';
+      const msg = err instanceof Error ? err.message : '';
+      if (digest.startsWith('NEXT_REDIRECT') || msg.includes('NEXT_REDIRECT')) {
+        redirecting = true;
+        throw err;
+      }
+      setFeedback({ type: 'error', message: 'Errore durante la disattivazione account.' });
+    } finally {
+      if (!redirecting) {
+        deleteLockRef.current = false;
+        setDeleteLoading(false);
+      }
+    }
   }
 
   return (
@@ -140,8 +175,9 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
               </p>
               <button
                 type="button"
+                disabled={deleteLoading || loading}
                 onClick={() => setShowDeleteModal(true)}
-                className="w-full py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2"
+                className="w-full py-2.5 px-3 bg-red-600 hover:bg-red-700 text-white font-extrabold text-xs rounded-xl shadow-md transition-all flex items-center justify-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 <Trash2 className="w-4 h-4" />
                 <span>DISATTIVA ACCOUNT</span>
@@ -159,7 +195,7 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
                 </p>
               </div>
 
-              <form action={handleUpdate} className="space-y-4">
+              <form onSubmit={handleUpdate} className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5 uppercase tracking-wider">
@@ -213,7 +249,7 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/20 transition-all transform active:scale-[0.98]"
+                    className="inline-flex items-center gap-2 px-5 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-black rounded-2xl shadow-lg shadow-sky-500/20 transition-all"
                   >
                     {loading ? (
                       <Loader2 className="w-4 h-4 animate-spin" />
@@ -247,8 +283,9 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
             <div className="pt-2 flex items-center justify-end gap-3">
               <button
                 type="button"
+                disabled={deleteLoading}
                 onClick={() => setShowDeleteModal(false)}
-                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all"
+                className="px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 text-xs font-bold text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Annulla
               </button>
@@ -257,7 +294,7 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
                 type="button"
                 onClick={handleDeleteAccount}
                 disabled={deleteLoading}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black transition-all shadow-md shadow-red-500/20"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-black transition-all shadow-md shadow-red-500/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {deleteLoading && <Loader2 className="w-4 h-4 animate-spin" />}
                 <span>{deleteLoading ? 'DISATTIVAZIONE...' : 'SI, DISATTIVA'}</span>

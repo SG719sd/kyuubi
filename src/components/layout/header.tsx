@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { useFormStatus } from 'react-dom';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { ThemeToggle } from '../theme/theme-toggle';
@@ -17,10 +18,39 @@ import {
   Building2,
   Check,
   Plus,
-  Download
+  Download,
+  Loader2
 } from 'lucide-react';
 import Image from 'next/image';
 import { HubRow } from '@/types';
+
+function LogoutSubmitButton({ variant }: { variant: 'desktop' | 'mobile' }) {
+  const { pending } = useFormStatus();
+
+  if (variant === 'desktop') {
+    return (
+      <button
+        type="submit"
+        disabled={pending}
+        className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-all border border-slate-200 dark:border-slate-700/60 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+        title="Logout"
+      >
+        {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="submit"
+      disabled={pending}
+      className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400 font-bold text-sm border border-red-500/20 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+    >
+      {pending ? <Loader2 className="w-4 h-4 animate-spin" /> : <LogOut className="w-4 h-4" />}
+      <span>{pending ? 'Disconnessione...' : 'Esci dal Profilo'}</span>
+    </button>
+  );
+}
 
 interface BeforeInstallPromptEvent extends Event {
   prompt: () => Promise<void>;
@@ -43,6 +73,8 @@ export function Header({
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isAppInstalled, setIsAppInstalled] = useState(false);
   const [installNotice, setInstallNotice] = useState<string | null>(null);
+  const [isInstalling, setIsInstalling] = useState(false);
+  const installLockRef = useRef(false);
 
   const pathname = usePathname();
 
@@ -83,6 +115,8 @@ export function Header({
 
   // CHIAMATA DIRETTA AL POPUP NATIVO GOOGLE
   const handleInstallClick = async () => {
+    if (installLockRef.current) return;
+
     if (!deferredPrompt) {
       setInstallNotice(
         "Il browser non ha ancora abilitato l'installazione rapida. Verifica se l'app è già installata o usa il menu del browser (Aggiungi a Schermata Home)."
@@ -90,15 +124,23 @@ export function Header({
       return;
     }
 
+    installLockRef.current = true;
+    setIsInstalling(true);
     setInstallNotice(null);
-    // Mostra il popup nativo di Chrome/Android
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    
-    if (outcome === 'accepted') {
-      setIsAppInstalled(true);
+
+    try {
+      // Mostra il popup nativo di Chrome/Android
+      await deferredPrompt.prompt();
+      const { outcome } = await deferredPrompt.userChoice;
+
+      if (outcome === 'accepted') {
+        setIsAppInstalled(true);
+      }
+      setDeferredPrompt(null);
+    } finally {
+      installLockRef.current = false;
+      setIsInstalling(false);
     }
-    setDeferredPrompt(null);
   };
 
   useEffect(() => {
@@ -296,8 +338,10 @@ export function Header({
             {/* TASTO INSTALLA APP DESKTOP */}
             {!isAppInstalled && (
               <button
+                type="button"
+                disabled={isInstalling}
                 onClick={handleInstallClick}
-                className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-bold transition-all cursor-pointer shadow-2xs"
+                className="hidden md:flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 text-xs font-bold transition-all cursor-pointer shadow-2xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                 title="Installa App"
               >
                 <Download className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
@@ -310,13 +354,7 @@ export function Header({
             {user && (
               <>
                 <form action={logoutAction} className="hidden md:block">
-                  <button
-                    type="submit"
-                    className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-red-50 dark:hover:bg-red-500/10 hover:text-red-600 dark:hover:text-red-400 transition-all border border-slate-200 dark:border-slate-700/60 cursor-pointer"
-                    title="Logout"
-                  >
-                    <LogOut className="w-4 h-4" />
-                  </button>
+                  <LogoutSubmitButton variant="desktop" />
                 </form>
 
                 <button
@@ -339,11 +377,13 @@ export function Header({
           {/* TASTO INSTALLA APP MOBILE */}
           {!isAppInstalled && (
             <button
+              type="button"
+              disabled={isInstalling}
               onClick={() => {
                 setIsMobileMenuOpen(false);
                 handleInstallClick();
               }}
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-sm shadow-xs cursor-pointer"
+              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-indigo-700 dark:text-indigo-300 font-bold text-sm shadow-xs cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <Download className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
               <span>Installa App sul Dispositivo</span>
@@ -411,13 +451,7 @@ export function Header({
           </Link>
 
           <form action={logoutAction} className="pt-2">
-            <button
-              type="submit"
-              className="w-full flex items-center justify-center gap-2 px-4 py-3 rounded-2xl bg-red-500/10 text-red-600 dark:text-red-400 font-bold text-sm border border-red-500/20 cursor-pointer"
-            >
-              <LogOut className="w-4 h-4" />
-              <span>Esci dal Profilo</span>
-            </button>
+            <LogoutSubmitButton variant="mobile" />
           </form>
         </div>
       )}

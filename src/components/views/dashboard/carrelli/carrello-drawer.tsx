@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition, useMemo } from 'react';
+import { useState, useEffect, useTransition, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -81,6 +81,11 @@ export default function CarrelloDrawer({
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const actionLockRef = useRef(false);
+  const quickLockRef = useRef(false);
+  const isBusy = isSubmitting || isDeleting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Active Catalog Tab for adding items: 'prodotto' | 'piatto' | 'servizio'
@@ -229,6 +234,10 @@ export default function CarrelloDrawer({
     }
 
     setErrorMsg(null);
+    actionLockRef.current = false;
+    quickLockRef.current = false;
+    setIsSubmitting(false);
+    setIsDeleting(false);
   }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, prodotti, piatti, servizi]);
 
   // Cliente attualmente collegato
@@ -296,11 +305,13 @@ export default function CarrelloDrawer({
 
   const handleSaveQuickClient = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
+    if (quickLockRef.current) return;
     if (!quickNome.trim()) {
       setQuickError('Il nome del cliente è obbligatorio.');
       return;
     }
 
+    quickLockRef.current = true;
     setQuickLoading(true);
     setQuickError(null);
 
@@ -336,6 +347,7 @@ export default function CarrelloDrawer({
     } catch (err: any) {
       setQuickError(err.message || 'Errore imprevisto nella creazione rapida.');
     } finally {
+      quickLockRef.current = false;
       setQuickLoading(false);
     }
   };
@@ -470,6 +482,7 @@ export default function CarrelloDrawer({
   // Submit Carrello
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono salvare i carrelli.');
       return;
@@ -485,65 +498,76 @@ export default function CarrelloDrawer({
       return;
     }
 
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const [h, m] = timeStr.split(':').map(Number);
-    const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
+    try {
+      const [h, m] = timeStr.split(':').map(Number);
+      const startISO = new Date(`${dateStr}T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00`).toISOString();
 
-    let generatedTitle = titolo.trim();
-    if (!generatedTitle) {
-      if (currentClient) {
-        generatedTitle = `Carrello ${currentClient.nome} ${currentClient.cognome || ''}`.trim();
-      } else if (items.length > 0) {
-        generatedTitle = `Carrello ${items[0].titolo}`;
-      } else {
-        generatedTitle = 'Carrello Banco';
+      let generatedTitle = titolo.trim();
+      if (!generatedTitle) {
+        if (currentClient) {
+          generatedTitle = `Carrello ${currentClient.nome} ${currentClient.cognome || ''}`.trim();
+        } else if (items.length > 0) {
+          generatedTitle = `Carrello ${items[0].titolo}`;
+        } else {
+          generatedTitle = 'Carrello Banco';
+        }
       }
-    }
 
-    const selectedCliente = selectedClienteId
-      ? clientiList.find((c) => c.id === selectedClienteId) ||
-        (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
-      : null;
-    const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
+      const selectedCliente = selectedClienteId
+        ? clientiList.find((c) => c.id === selectedClienteId) ||
+          (initialData?.rubrica?.id === selectedClienteId ? initialData.rubrica : null)
+        : null;
+      const resolvedUserId = selectedCliente ? (selectedCliente.id_user || null) : null;
 
-    const payload = {
-      id: initialData ? initialData.id : undefined,
-      id_hub: hubId,
-      id_professionista: selectedStaffId || null,
-      id_rubrica: selectedClienteId || null,
-      id_user: resolvedUserId,
-      titolo: generatedTitle,
-      note: note.trim() || null,
-      stato,
-      agenda: true,
-      ordini: true,
-      tms_inizio: startISO,
-      totale: Number(finalTotalPrice.toFixed(2)),
-      items: items.map((it) => ({
-        id_item: it.id_item,
-        tipo: it.tipo || 'prodotto',
-        quantita: it.quantita || 1,
-        prezzo: it.prezzo || 0,
-        tempo_minuti: it.tempo_minuti || 0,
-        note: it.note || null,
-        pagamento: false,
-        nuovo: true,
-      })),
-    };
+      const payload = {
+        id: initialData ? initialData.id : undefined,
+        id_hub: hubId,
+        id_professionista: selectedStaffId || null,
+        id_rubrica: selectedClienteId || null,
+        id_user: resolvedUserId,
+        titolo: generatedTitle,
+        note: note.trim() || null,
+        stato,
+        agenda: true,
+        ordini: true,
+        tms_inizio: startISO,
+        totale: Number(finalTotalPrice.toFixed(2)),
+        items: items.map((it) => ({
+          id_item: it.id_item,
+          tipo: it.tipo || 'prodotto',
+          quantita: it.quantita || 1,
+          prezzo: it.prezzo || 0,
+          tempo_minuti: it.tempo_minuti || 0,
+          note: it.note || null,
+          pagamento: false,
+          nuovo: true,
+        })),
+      };
 
-    startTransition(async () => {
       const res = await upsertPrenotazioneAction(payload as any, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante il salvataggio del carrello');
+        actionLockRef.current = false;
+        setIsSubmitting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante il salvataggio del carrello');
+      actionLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
 
   const handleDelete = async () => {
+    if (actionLockRef.current) return;
     if (!isAdmin) {
       setErrorMsg('Operazione non consentita: solo gli amministratori possono cancellare i carrelli.');
       return;
@@ -551,15 +575,27 @@ export default function CarrelloDrawer({
     if (!initialData) return;
     if (!confirm('Sei sicuro di voler cancellare questo carrello?')) return;
 
-    startTransition(async () => {
+    actionLockRef.current = true;
+    setIsDeleting(true);
+    setErrorMsg(null);
+
+    try {
       const res = await deletePrenotazioneAction(initialData.id, hubId, hubSlug);
       if (res.success) {
-        router.refresh();
-        onClose();
+        startTransition(() => {
+          router.refresh();
+          onClose();
+        });
       } else {
         setErrorMsg(res.error || 'Errore durante l\'eliminazione del carrello');
+        actionLockRef.current = false;
+        setIsDeleting(false);
       }
-    });
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Errore imprevisto durante l\'eliminazione del carrello');
+      actionLockRef.current = false;
+      setIsDeleting(false);
+    }
   };
 
   const getWhatsAppLink = () => {
@@ -580,14 +616,16 @@ export default function CarrelloDrawer({
     <div className="fixed inset-0 z-50 overflow-hidden bg-black/60 backdrop-blur-xs flex justify-end animate-fade-in">
       <div
         className="fixed inset-0 cursor-pointer"
-        onClick={onClose}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
         aria-hidden="true"
       />
 
-      <div className="relative w-full max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 animate-slide-left">
+      <div className="relative w-full max-w-full sm:max-w-xl bg-white dark:bg-slate-900 h-full shadow-2xl flex flex-col z-10 border-l border-slate-200 dark:border-slate-800 overflow-x-hidden animate-slide-left">
         {/* Header Drawer */}
-        <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-white dark:bg-slate-900 sticky top-0 z-20">
-          <div className="flex items-center gap-3 min-w-0">
+        <div className="p-3.5 sm:p-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2 bg-white dark:bg-slate-900 sticky top-0 z-20 overflow-hidden shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1 overflow-hidden">
             <div className="w-10 h-10 rounded-2xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-200/60 dark:border-amber-900/40">
               <ShoppingBag className="w-5 h-5" />
             </div>
@@ -626,7 +664,8 @@ export default function CarrelloDrawer({
           <button
             type="button"
             onClick={onClose}
-            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+            disabled={isBusy}
+            className="w-8 h-8 rounded-full flex items-center justify-center text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
           >
             <X className="w-5 h-5" />
           </button>
@@ -648,11 +687,11 @@ export default function CarrelloDrawer({
             </div>
           )}
 
-          <form id="carrello-form" onSubmit={handleSubmit} className="max-w-full overflow-x-hidden">
-            <fieldset disabled={!isAdmin} className="space-y-4 sm:space-y-5 max-w-full overflow-x-hidden">
+          <form id="carrello-form" onSubmit={handleSubmit} className="w-full min-w-0 max-w-full overflow-x-hidden">
+            <fieldset disabled={!isAdmin} className="w-full min-w-0 max-w-full space-y-4 sm:space-y-5 overflow-x-hidden">
 
               {/* 1. SELEZIONE CLIENTE */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
                 <div className="flex items-center justify-between">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-amber-500" />
@@ -800,8 +839,8 @@ export default function CarrelloDrawer({
                       <button
                         type="button"
                         onClick={handleSaveQuickClient}
-                        disabled={quickLoading}
-                        className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1"
+                        disabled={quickLoading || !quickNome.trim() || isBusy}
+                        className="px-3 py-1 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-lg cursor-pointer flex items-center gap-1 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                       >
                         {quickLoading ? 'Salvataggio...' : 'Salva in Rubrica'}
                       </button>
@@ -904,10 +943,10 @@ export default function CarrelloDrawer({
               </div>
 
               {/* 2. RIFERIMENTO CARRELLO & ADDETTO */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div className="space-y-1">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 min-w-0">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <ShoppingBag className="w-3.5 h-3.5 text-amber-500" />
+                    <ShoppingBag className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     Riferimento Carrello / Ritiro *
                   </label>
                   <input
@@ -916,19 +955,19 @@ export default function CarrelloDrawer({
                     placeholder="Es. Ritiro Banco, Ordine #104, Spedizione..."
                     value={titolo}
                     onChange={(e) => setTitolo(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/20"
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-amber-500/20"
                   />
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1 min-w-0">
                   <label className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1">
-                    <User className="w-3.5 h-3.5 text-amber-500" />
+                    <User className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     Addetto Magazzino / Cassa
                   </label>
                   <select
                     value={selectedStaffId || ''}
                     onChange={(e) => setSelectedStaffId(e.target.value ? Number(e.target.value) : null)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
+                    className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white"
                   >
                     <option value="">-- Cassa / Non assegnato --</option>
                     {professionisti.map((p) => (
@@ -941,14 +980,14 @@ export default function CarrelloDrawer({
               </div>
 
               {/* STATO CARRELLO */}
-              <div className="space-y-1">
+              <div className="space-y-1 min-w-0">
                 <label className="text-xs font-bold text-slate-700 dark:text-slate-300">
                   Stato Avanzamento Ordine / Carrello
                 </label>
                 <select
                   value={stato}
                   onChange={(e) => setStato(e.target.value as any)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
+                  className="w-full min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-white"
                 >
                   <option value="pending">⏳ In allestimento (Da preparare)</option>
                   <option value="confermata">📦 Pronto per il ritiro / Spedizione</option>
@@ -958,10 +997,10 @@ export default function CarrelloDrawer({
               </div>
 
               {/* 3. DATA, ORARIO & TEMPI DI GESTIONE */}
-              <div className="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3">
-                <div className="flex items-center justify-between">
+              <div className="p-3 sm:p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-3 min-w-0 max-w-full">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
                   <span className="text-xs font-bold text-slate-800 dark:text-white flex items-center gap-1.5">
-                    <Clock className="w-3.5 h-3.5 text-amber-500" />
+                    <Clock className="w-3.5 h-3.5 text-amber-500 shrink-0" />
                     Orario Ritiro / Evasione Carrello
                   </span>
                   <span className="text-[11px] font-bold text-amber-600 dark:text-amber-400">
@@ -969,8 +1008,8 @@ export default function CarrelloDrawer({
                   </span>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 min-w-0">
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Data Evasione
                     </label>
@@ -979,11 +1018,11 @@ export default function CarrelloDrawer({
                       required
                       value={dateStr}
                       onChange={(e) => setDateStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Ora Prevista
                     </label>
@@ -992,11 +1031,11 @@ export default function CarrelloDrawer({
                       required
                       value={timeStr}
                       onChange={(e) => setTimeStr(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-900 dark:text-white font-medium"
                     />
                   </div>
 
-                  <div>
+                  <div className="min-w-0">
                     <label className="block text-[10px] font-bold uppercase text-slate-500 dark:text-slate-400 mb-1">
                       Pronto Entro
                     </label>
@@ -1004,7 +1043,7 @@ export default function CarrelloDrawer({
                       type="time"
                       readOnly
                       value={calculatedEndTime}
-                      className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold text-amber-600 dark:text-amber-400 cursor-default"
+                      className="w-full min-w-0 max-w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-amber-300 dark:border-amber-700 rounded-xl text-xs font-bold text-amber-600 dark:text-amber-400 cursor-default"
                     />
                   </div>
                 </div>
@@ -1025,21 +1064,21 @@ export default function CarrelloDrawer({
                 </div>
 
                 {/* Selettore Modulo Cataloghi */}
-                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
+                <div className="grid grid-cols-3 gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 min-w-0">
                   <button
                     type="button"
                     onClick={() => {
                       setCatalogTab('prodotto');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'prodotto'
                         ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <ShoppingBag className="w-3 h-3" />
-                    <span>Prodotti Magazzino ({prodotti?.length || 0})</span>
+                    <ShoppingBag className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Prodotti ({prodotti?.length || 0})</span>
                   </button>
 
                   <button
@@ -1048,14 +1087,14 @@ export default function CarrelloDrawer({
                       setCatalogTab('piatto');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'piatto'
                         ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <UtensilsCrossed className="w-3 h-3" />
-                    <span>Piatti Menu ({piatti?.length || 0})</span>
+                    <UtensilsCrossed className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Piatti ({piatti?.length || 0})</span>
                   </button>
 
                   <button
@@ -1064,14 +1103,14 @@ export default function CarrelloDrawer({
                       setCatalogTab('servizio');
                       setItemSearchQuery('');
                     }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                    className={`min-w-0 py-1.5 px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer ${
                       catalogTab === 'servizio'
                         ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                         : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                     }`}
                   >
-                    <Wrench className="w-3 h-3" />
-                    <span>Servizi ({servizi?.length || 0})</span>
+                    <Wrench className="w-3 h-3 shrink-0" />
+                    <span className="truncate">Servizi ({servizi?.length || 0})</span>
                   </button>
                 </div>
 
@@ -1233,12 +1272,12 @@ export default function CarrelloDrawer({
                     {items.map((it, idx) => (
                       <div
                         key={`${it.id_item}-${idx}`}
-                        className="p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 shadow-2xs"
+                        className="p-2.5 sm:p-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl space-y-2 shadow-2xs min-w-0 max-w-full"
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <div className="min-w-0 flex items-center gap-2">
+                        <div className="flex items-start justify-between gap-2 min-w-0">
+                          <div className="min-w-0 flex-1 flex items-center gap-2 flex-wrap">
                             <span
-                              className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded ${
+                              className={`text-[9px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${
                                 it.tipo === 'prodotto'
                                   ? 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300'
                                   : it.tipo === 'piatto'
@@ -1248,13 +1287,13 @@ export default function CarrelloDrawer({
                             >
                               {it.tipo}
                             </span>
-                            <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white break-words min-w-0">
                               {it.titolo}
                             </span>
                           </div>
 
-                          <div className="flex items-center gap-3 shrink-0">
-                            <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <span className="text-xs font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
                               € {(it.prezzo * (it.quantita || 1)).toFixed(2)}
                             </span>
                             <button
@@ -1406,10 +1445,10 @@ export default function CarrelloDrawer({
         </div>
 
         {/* Footer Checkout DRY con Totali Reattivi */}
-        <div className="p-4 sm:p-5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center justify-between gap-3 sticky bottom-0 z-20">
+        <div className="p-3.5 sm:p-5 border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2.5 sticky bottom-0 z-20 shrink-0">
           <div className="min-w-0">
-            <div className="text-[10px] uppercase font-bold text-slate-400 tabular-nums">
-              Totale ({items.reduce((acc, it) => acc + (it.quantita || 1), 0)} articoli • ~{totalMinutes} min)
+            <div className="text-[10px] uppercase font-bold text-slate-400 tabular-nums truncate">
+              Totale ({items.reduce((acc, it) => acc + (it.quantita || 1), 0)} art. • ~{totalMinutes}m)
             </div>
             <div className="flex items-baseline gap-1.5 tabular-nums">
               <span className="text-base sm:text-lg font-black text-emerald-600 dark:text-emerald-400">
@@ -1423,13 +1462,13 @@ export default function CarrelloDrawer({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0 ml-auto">
             {initialData && isAdmin && (
               <button
                 type="button"
                 onClick={handleDelete}
-                disabled={isPending}
-                className="p-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 rounded-xl transition-colors cursor-pointer"
+                disabled={isBusy}
+                className="p-2.5 bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 text-rose-600 dark:text-rose-400 rounded-xl transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                 title="Elimina Carrello"
               >
                 <Trash2 className="w-4 h-4" />
@@ -1439,16 +1478,16 @@ export default function CarrelloDrawer({
             <button
               type="submit"
               form="carrello-form"
-              disabled={isPending || !isAdmin}
-              className="px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-black shadow-xs transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+              disabled={isBusy || !isAdmin || items.length === 0}
+              className="px-4 sm:px-5 py-2.5 bg-amber-600 hover:bg-amber-700 text-white rounded-xl text-xs sm:text-sm font-black shadow-xs transition-all flex items-center gap-1.5 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
-              {isPending ? (
+              {isSubmitting || isPending ? (
                 <span>Salvataggio...</span>
               ) : (
                 <>
-                  <Check className="w-4 h-4" />
+                  <Check className="w-4 h-4 shrink-0" />
                   <span>
-                    {initialData ? 'Aggiorna Carrello' : `Salva Carrello (€ ${finalTotalPrice.toFixed(2)})`}
+                    {initialData ? 'Aggiorna Carrello' : `Salva (€ ${finalTotalPrice.toFixed(2)})`}
                   </span>
                 </>
               )}

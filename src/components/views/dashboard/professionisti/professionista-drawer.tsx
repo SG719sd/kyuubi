@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useTransition } from "react";
+import { useState, useEffect, useTransition, useRef } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X, UserCheck, User } from "lucide-react";
@@ -37,6 +37,9 @@ export default function ProfessionistaDrawer({
 }) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const actionLockRef = useRef(false);
+  const isBusy = isSubmitting || isPending;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [imageFile, setImageFile] = useState<File | null>(null);
@@ -87,6 +90,8 @@ export default function ProfessionistaDrawer({
     }
     setImageFile(null);
     setErrorMsg(null);
+    actionLockRef.current = false;
+    setIsSubmitting(false);
   }, [initialData, isOpen]);
 
   useEffect(() => {
@@ -109,91 +114,110 @@ export default function ProfessionistaDrawer({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (actionLockRef.current) return;
+    actionLockRef.current = true;
+    setIsSubmitting(true);
     setErrorMsg(null);
 
-    const payload = {
-      ...form,
-      id_hub: hubId,
-      id_user: form.id_user.trim() ? form.id_user.trim() : null,
-      img_url: form.img_url.trim() || null,
-      note: form.note.trim() || null,
-      colore: form.colore.trim() || null,
-      red_flags: initialData?.red_flags ?? 0,
-    };
+    try {
+      const payload = {
+        ...form,
+        id_hub: hubId,
+        id_user: form.id_user.trim() ? form.id_user.trim() : null,
+        img_url: form.img_url.trim() || null,
+        note: form.note.trim() || null,
+        colore: form.colore.trim() || null,
+        red_flags: initialData?.red_flags ?? 0,
+      };
 
-    let profId = initialData?.id;
+      let profId = initialData?.id;
 
-    // 1. Salvataggio / Aggiornamento dati base del professionista
-    if (initialData) {
-      const res = await updateProfessionistaAction(
-        initialData.id,
-        payload,
-        hubSlug,
-      );
-      if (!res.success) {
-        setErrorMsg(res.error);
-        return;
-      }
-    } else {
-      const res = await createProfessionistaAction(payload, hubSlug);
-      if (!res.success) {
-        setErrorMsg(res.error || "Errore creazione");
-        return;
-      }
-
-      if ("data" in res && res.data) {
-        profId = (res as { data: { id: number } }).data.id;
-      } else {
-        setErrorMsg("Errore creazione: dati non trovati");
-        return;
-      }
-    }
-
-    // 2. Elaborazione e Upload Foto Professionista via Server Action
-    if (imageFile && profId) {
-      try {
-        const webpBlob = await compressAndConvertToWebP(
-          imageFile,
-          400,
-          400,
-          0.82,
+      // 1. Salvataggio / Aggiornamento dati base del professionista
+      if (initialData) {
+        const res = await updateProfessionistaAction(
+          initialData.id,
+          payload,
+          hubSlug,
         );
-        const fileName = `prof_${profId}.webp`;
-        const storagePath = getHubStoragePath.professionista(hubId, fileName);
-
-        const formData = new FormData();
-        formData.append("file", webpBlob, fileName);
-        formData.append("storagePath", storagePath);
-
-        const uploadRes = await uploadMediaAction(formData);
-        if (!uploadRes.success || !uploadRes.url) {
-          throw new Error(uploadRes.error || "Errore upload immagine");
+        if (!res.success) {
+          setErrorMsg(res.error);
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
+      } else {
+        const res = await createProfessionistaAction(payload, hubSlug);
+        if (!res.success) {
+          setErrorMsg(res.error || "Errore creazione");
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
         }
 
-        const displayUrl = uploadRes.url;
-
-        // Salva l'URL con il query string di cache busting
-        await updateImmagineProfessionistaAction(profId, displayUrl, hubSlug);
-      } catch (imgErr: any) {
-        setErrorMsg(
-          `Professionista salvato, ma errore upload immagine: ${imgErr.message}`,
-        );
-        return;
+        if ("data" in res && res.data) {
+          profId = (res as { data: { id: number } }).data.id;
+        } else {
+          setErrorMsg("Errore creazione: dati non trovati");
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
       }
-    }
 
-    // 3. Refresh e chiusura
-    startTransition(() => {
-      router.refresh();
-      onClose();
-    });
+      // 2. Elaborazione e Upload Foto Professionista via Server Action
+      if (imageFile && profId) {
+        try {
+          const webpBlob = await compressAndConvertToWebP(
+            imageFile,
+            400,
+            400,
+            0.82,
+          );
+          const fileName = `prof_${profId}.webp`;
+          const storagePath = getHubStoragePath.professionista(hubId, fileName);
+
+          const formData = new FormData();
+          formData.append("file", webpBlob, fileName);
+          formData.append("storagePath", storagePath);
+
+          const uploadRes = await uploadMediaAction(formData);
+          if (!uploadRes.success || !uploadRes.url) {
+            throw new Error(uploadRes.error || "Errore upload immagine");
+          }
+
+          const displayUrl = uploadRes.url;
+
+          // Salva l'URL con il query string di cache busting
+          await updateImmagineProfessionistaAction(profId, displayUrl, hubSlug);
+        } catch (imgErr: any) {
+          setErrorMsg(
+            `Professionista salvato, ma errore upload immagine: ${imgErr.message}`,
+          );
+          actionLockRef.current = false;
+          setIsSubmitting(false);
+          return;
+        }
+      }
+
+      // 3. Refresh e chiusura (mantiene il blocco fino alla chiusura)
+      startTransition(() => {
+        router.refresh();
+        onClose();
+      });
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Errore imprevisto durante il salvataggio");
+      actionLockRef.current = false;
+      setIsSubmitting(false);
+    }
   };
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
-        onClick={onClose}
+        onClick={() => {
+          if (!isBusy) onClose();
+        }}
       />
 
       <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
@@ -212,8 +236,10 @@ export default function ProfessionistaDrawer({
               </p>
             </div>
             <button
+              type="button"
               onClick={onClose}
-              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0"
+              disabled={isBusy}
+              className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center justify-center transition-all shrink-0 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <X className="w-4 h-4" />
             </button>
@@ -338,10 +364,10 @@ export default function ProfessionistaDrawer({
                       key={hex}
                       type="button"
                       onClick={() => setForm({ ...form, colore: hex })}
-                      className={`w-6 h-6 rounded-full border transition-transform shrink-0 ${
+                      className={`w-6 h-6 rounded-full border transition-colors shrink-0 cursor-pointer ${
                         form.colore === hex
-                          ? "scale-110 border-slate-900 dark:border-white shadow-xs"
-                          : "border-transparent hover:scale-105"
+                          ? "ring-2 ring-offset-1 ring-slate-900 dark:ring-white border-white dark:border-slate-900 shadow-xs"
+                          : "border-transparent hover:border-slate-400"
                       }`}
                       style={{ backgroundColor: hex }}
                       title={hex}
@@ -426,18 +452,18 @@ export default function ProfessionistaDrawer({
             <button
               type="button"
               onClick={onClose}
-              disabled={isPending}
-              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 text-center"
+              disabled={isBusy}
+              className="flex-1 sm:flex-none px-4 py-2.5 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-semibold hover:bg-white dark:hover:bg-slate-800 transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
             >
               Annulla
             </button>
             <button
               type="submit"
               form="prof-form"
-              disabled={isPending}
-              className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 text-center"
+              disabled={isBusy}
+              className="flex-1 sm:flex-none px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-semibold shadow-xs transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-center cursor-pointer"
             >
-              {isPending ? "Salvataggio..." : "Salva Modifiche"}
+              {isBusy ? "Salvataggio..." : "Salva Modifiche"}
             </button>
           </div>
         </div>

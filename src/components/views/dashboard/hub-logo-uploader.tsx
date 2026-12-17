@@ -19,6 +19,7 @@ interface HubLogoUploaderProps {
    * Indica se l'utente ha i permessi di gestione dell'Hub (es. Titolare, Admin, Owner)
    */
   isAdmin?: boolean;
+  variant?: 'default' | 'tonsori';
 }
 
 export function HubLogoUploader({
@@ -26,6 +27,7 @@ export function HubLogoUploader({
   slugHub,
   currentLogoUrl,
   isAdmin = false,
+  variant = 'default',
 }: HubLogoUploaderProps) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -33,12 +35,18 @@ export function HubLogoUploader({
   const [logoUrl, setLogoUrl] = useState<string | null>(currentLogoUrl);
   const [loading, setLoading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const actionLockRef = useRef(false);
 
   // 1 & 2. CARICA, COMPRIMI E CONVERTI IN WEBP VIA SERVER ACTION
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     setUploadError(null);
     
+    if (actionLockRef.current) {
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
     // Controllo permessi
     if (!file) return;
     if (!isAdmin) {
@@ -46,6 +54,7 @@ export function HubLogoUploader({
       return;
     }
 
+    actionLockRef.current = true;
     setLoading(true);
 
     try {
@@ -81,6 +90,7 @@ export function HubLogoUploader({
       const errorMessage = err instanceof Error ? err.message : 'Errore sconosciuto';
       setUploadError(errorMessage);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
       // Reset dell'input file
       if (fileInputRef.current) {
@@ -94,11 +104,14 @@ export function HubLogoUploader({
     e.preventDefault();
     e.stopPropagation();
 
+    if (actionLockRef.current) return;
+
     if (!isAdmin) {
       setUploadError('Non hai i permessi necessari per rimuovere il logo.');
       return;
     }
 
+    actionLockRef.current = true;
     setLoading(true);
     setUploadError(null);
 
@@ -115,6 +128,7 @@ export function HubLogoUploader({
       const errorMessage = err instanceof Error ? err.message : 'Errore sconosciuto';
       setUploadError(`Impossibile rimuovere il logo: ${errorMessage}`);
     } finally {
+      actionLockRef.current = false;
       setLoading(false);
     }
   };
@@ -130,15 +144,27 @@ export function HubLogoUploader({
         disabled={loading || !isAdmin}
       />
 
-      <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center overflow-hidden border border-slate-200/20 shadow-lg shadow-sky-500/20 relative">
+      <div
+        className={
+          variant === 'tonsori'
+            ? 'w-16 h-16 rounded-2xl bg-[#fbf6ea] dark:bg-[#1f1a0e] text-[#8c7120] dark:text-[#d4af37] flex items-center justify-center overflow-hidden border border-[#e6c875]/60 dark:border-[#d4af37]/40 shadow-xs relative'
+            : 'w-16 h-16 rounded-2xl bg-gradient-to-tr from-sky-500 to-blue-600 text-white flex items-center justify-center overflow-hidden border border-slate-200/20 shadow-lg shadow-sky-500/20 relative'
+        }
+      >
         {loading ? (
-          <Loader2 className="w-6 h-6 animate-spin text-white" />
+          <Loader2
+            className={
+              variant === 'tonsori'
+                ? 'w-6 h-6 animate-spin text-[#c59b27] dark:text-[#d4af37]'
+                : 'w-6 h-6 animate-spin text-white'
+            }
+          />
         ) : (
           <ImageFallback
             src={logoUrl}
             alt="Logo Hub"
             fallbackType="store"
-            className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+            className={variant === 'tonsori' ? 'w-full h-full object-cover' : 'w-full h-full object-cover group-hover:scale-105 transition-transform'}
             containerClassName="w-full h-full flex items-center justify-center"
           />
         )}
@@ -148,8 +174,9 @@ export function HubLogoUploader({
           <div className="absolute inset-0 bg-slate-900/60 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center gap-1">
             <button
               type="button"
+              disabled={loading}
               onClick={() => fileInputRef.current?.click()}
-              className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition-colors"
+              className="p-1.5 rounded-lg bg-white/20 hover:bg-white/30 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               title={logoUrl ? 'Cambia logo' : 'Aggiungi logo'}
             >
               <Camera className="w-3.5 h-3.5" />
@@ -158,8 +185,9 @@ export function HubLogoUploader({
             {logoUrl && (
               <button
                 type="button"
+                disabled={loading}
                 onClick={handleDeleteLogo}
-                className="p-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-600 text-white transition-colors"
+                className="p-1.5 rounded-lg bg-rose-500/80 hover:bg-rose-600 text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
                 title="Rimuovi logo"
               >
                 <Trash2 className="w-3.5 h-3.5" />

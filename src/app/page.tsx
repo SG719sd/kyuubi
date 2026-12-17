@@ -87,7 +87,7 @@ export default function HomePage() {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
             <Link
               href="/login?tab=login"
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-sky-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 text-white font-black text-sm shadow-xl shadow-indigo-500/25 transition-all transform hover:-translate-y-0.5 active:scale-[0.98]"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-3 px-8 py-4 rounded-2xl bg-gradient-to-r from-indigo-500 via-sky-500 to-blue-600 hover:from-indigo-600 hover:to-blue-700 text-white font-black text-sm shadow-xl shadow-indigo-500/25 transition-all"
             >
               <span>Accedi alla Dashboard</span>
               <ArrowRight className="w-4 h-4" />

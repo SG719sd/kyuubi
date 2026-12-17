@@ -536,7 +536,7 @@ export default function AgendaComande({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-4 w-full min-w-0 max-w-full">
       {/* Toast Notifiche Spostamento */}
       {moveNotice && (
         <div
@@ -546,18 +546,18 @@ export default function AgendaComande({
               : 'bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800'
           }`}
         >
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 min-w-0">
             {moveNotice.type === 'success' ? (
               <CheckCircle className="w-4 h-4 text-rose-500 shrink-0" />
             ) : (
               <AlertCircle className="w-4 h-4 text-amber-500 shrink-0" />
             )}
-            <span>{moveNotice.message}</span>
+            <span className="break-words">{moveNotice.message}</span>
           </div>
           <button
             type="button"
             onClick={() => setMoveNotice(null)}
-            className="text-[11px] underline opacity-80 hover:opacity-100"
+            className="text-[11px] underline opacity-80 hover:opacity-100 shrink-0"
           >
             Chiudi
           </button>
@@ -565,12 +565,12 @@ export default function AgendaComande({
       )}
 
       {/* Toolbar di Navigazione Agenda Comande */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xs space-y-3">
-        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl p-3 sm:p-4 shadow-xs space-y-3 min-w-0">
+        <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 min-w-0">
           
           {/* Navigazione Data */}
-          <div className="flex items-center gap-2">
-            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-2xl p-0.5">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <div className="flex items-center bg-slate-100 dark:bg-slate-800 rounded-2xl p-0.5 shrink-0">
               <button
                 type="button"
                 onClick={handlePrev}
@@ -596,15 +596,15 @@ export default function AgendaComande({
               </button>
             </div>
 
-            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white capitalize flex items-center gap-2">
-              <CalendarIcon className="w-4 h-4 text-rose-500" />
-              <span>{formattedTitle}</span>
+            <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white capitalize flex items-center gap-2 min-w-0 max-w-full">
+              <CalendarIcon className="w-4 h-4 text-rose-500 shrink-0" />
+              <span className="truncate">{formattedTitle}</span>
             </h2>
           </div>
 
           {/* Switcher Giorno / Settimana & Filtri */}
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex items-center gap-1">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
+            <div className="bg-slate-100 dark:bg-slate-800 p-1 rounded-2xl flex items-center gap-1 shrink-0">
               <button
                 type="button"
                 onClick={() => setSubView('giorno')}
@@ -640,7 +640,7 @@ export default function AgendaComande({
                   setSelectedStaffFilter(Number(val));
                 }
               }}
-              className="px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer focus:ring-1 focus:ring-rose-500"
+              className="w-full sm:w-auto min-w-0 max-w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 cursor-pointer focus:ring-1 focus:ring-rose-500"
             >
               <option value="tutti">Tutti i camerieri / addetti</option>
               {professionisti.map((p) => (
@@ -694,119 +694,130 @@ export default function AgendaComande({
       </div>
 
       {/* GRIGLIA CONTINUA ORARIA */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm overflow-hidden flex flex-col">
-        
-        {/* Intestazione Colonne */}
-        <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/80 sticky top-0 z-20">
-          <div className="w-14 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 p-2.5 text-center text-[10px] font-black text-slate-400 uppercase tracking-wider">
-            Ora
-          </div>
-
-          <div className="flex-1 flex overflow-x-auto no-scrollbar">
-            {subView === 'giorno' ? (
-              columnsStaff.map((staff) => (
-                <div
-                  key={staff.id ?? 'sala'}
-                  className="flex-1 min-w-[170px] sm:min-w-[200px] p-2.5 border-r border-slate-200 dark:border-slate-800 last:border-r-0 flex items-center justify-between gap-2"
-                >
-                  <div className="flex items-center gap-2 min-w-0">
-                    <div
-                      className="w-7 h-7 rounded-xl flex items-center justify-center text-xs font-black text-white shrink-0 shadow-2xs"
-                      style={{ backgroundColor: staff.colore || '#F43F5E' }}
-                    >
-                      {staff.nome.charAt(0)}
-                    </div>
-                    <div className="min-w-0 truncate">
-                      <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                        {staff.nome}
-                      </div>
-                      <div className="text-[10px] text-slate-400 font-medium truncate">
-                        {staff.ruolo || 'Staff'}
-                      </div>
-                    </div>
-                  </div>
-
-                  {isAdmin && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleSlotClick({
-                          date: currentDateStr,
-                          time: '12:30',
-                          staffId: staff.id,
-                        })
-                      }
-                      className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-rose-600 transition-colors"
-                      title="Aggiungi comanda"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  )}
-                </div>
-              ))
-            ) : (
-              weekDays.map((day) => {
-                const dayStr = getBookingLocalDate(day);
-                const isToday = dayStr === todayStr;
-                return (
-                  <div
-                    key={dayStr}
-                    className={`flex-1 min-w-[140px] sm:min-w-[160px] p-2.5 border-r border-slate-200 dark:border-slate-800 last:border-r-0 text-center ${
-                      isToday ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''
-                    }`}
-                  >
-                    <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
-                      {day.toLocaleDateString('it-IT', { weekday: 'short' })}
-                    </div>
-                    <div
-                      className={`text-sm font-black mt-0.5 inline-block px-2 py-0.5 rounded-full ${
-                        isToday
-                          ? 'bg-rose-600 text-white'
-                          : 'text-slate-900 dark:text-white'
-                      }`}
-                    >
-                      {day.getDate()}
-                    </div>
-                  </div>
-                );
-              })
-            )}
-          </div>
-        </div>
-
-        {/* Corpo Griglia: Ore e Slot */}
-        <div className="flex relative overflow-y-auto max-h-[750px] no-scrollbar">
-          
-          {/* Colonna Orari a Sinistra */}
-          <div className="w-14 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 select-none bg-slate-50/40 dark:bg-slate-950/40">
-            {TIME_SLOTS.map((slot) => (
-              <div
-                key={slot}
-                style={{ height: `${SLOT_HEIGHT}px` }}
-                className="border-b border-slate-100 dark:border-slate-800/80 px-1 py-1 text-right text-[10px] font-mono font-bold text-slate-400 flex items-start justify-end"
-              >
-                {slot}
+      <div className="bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-sm overflow-hidden">
+        <div className="overflow-x-auto overflow-y-auto max-h-[750px] no-scrollbar">
+          <div
+            className={
+              subView === 'giorno'
+                ? columnsStaff.length === 1
+                  ? 'w-full min-w-0'
+                  : 'min-w-[650px]'
+                : 'min-w-[980px]'
+            }
+          >
+            {/* Intestazione Colonne */}
+            <div className="flex border-b border-slate-200 dark:border-slate-800 bg-slate-50/95 dark:bg-slate-950/95 backdrop-blur-xs sticky top-0 z-20">
+              <div className="w-14 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 p-2.5 text-center text-[10px] font-black text-slate-400 uppercase tracking-wider sticky left-0 z-30 bg-slate-50 dark:bg-slate-950">
+                Ora
               </div>
-            ))}
-          </div>
 
-          {/* Colonne Contenuto (Giornaliera o Settimanale) */}
-          <div className="flex-1 flex relative">
-            
-            {/* Linea indicatore orario realtime se oggi */}
-            {currentDateStr === todayStr &&
-              nowMinutes >= DAY_START_MINUTES &&
-              nowMinutes <= DAY_END_MINUTES && (
-                <div
-                  style={{
-                    top: `${(nowMinutes - DAY_START_MINUTES) * PIXELS_PER_MINUTE}px`,
-                  }}
-                  className="absolute left-0 right-0 z-30 pointer-events-none flex items-center"
-                >
-                  <div className="w-2.5 h-2.5 rounded-full bg-rose-600 -ml-1.5 shadow-sm" />
-                  <div className="h-0.5 bg-rose-500 w-full" />
-                </div>
-              )}
+              <div className="flex-1 flex min-w-0">
+                {subView === 'giorno' ? (
+                  columnsStaff.map((staff) => (
+                    <div
+                      key={staff.id ?? 'sala'}
+                      className={`flex-1 ${
+                        columnsStaff.length === 1 ? 'min-w-0' : 'min-w-[170px] sm:min-w-[200px]'
+                      } p-2.5 border-r border-slate-200 dark:border-slate-800 last:border-r-0 flex items-center justify-between gap-2`}
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <div
+                          className="w-7 h-7 rounded-xl flex items-center justify-center text-xs font-black text-white shrink-0 shadow-2xs"
+                          style={{ backgroundColor: staff.colore || '#F43F5E' }}
+                        >
+                          {staff.nome.charAt(0)}
+                        </div>
+                        <div className="min-w-0 truncate">
+                          <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {staff.nome}
+                          </div>
+                          <div className="text-[10px] text-slate-400 font-medium truncate">
+                            {staff.ruolo || 'Staff'}
+                          </div>
+                        </div>
+                      </div>
+
+                      {isAdmin && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleSlotClick({
+                              date: currentDateStr,
+                              time: '12:30',
+                              staffId: staff.id,
+                            })
+                          }
+                          className="p-1 hover:bg-slate-200 dark:hover:bg-slate-800 rounded-lg text-slate-400 hover:text-rose-600 transition-colors shrink-0"
+                          title="Aggiungi comanda"
+                        >
+                          <Plus className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))
+                ) : (
+                  weekDays.map((day) => {
+                    const dayStr = getBookingLocalDate(day);
+                    const isToday = dayStr === todayStr;
+                    return (
+                      <div
+                        key={dayStr}
+                        className={`flex-1 min-w-[135px] sm:min-w-[160px] p-2.5 border-r border-slate-200 dark:border-slate-800 last:border-r-0 text-center ${
+                          isToday ? 'bg-rose-50/50 dark:bg-rose-950/20' : ''
+                        }`}
+                      >
+                        <div className="text-[11px] font-bold uppercase text-slate-500 dark:text-slate-400">
+                          {day.toLocaleDateString('it-IT', { weekday: 'short' })}
+                        </div>
+                        <div
+                          className={`text-sm font-black mt-0.5 inline-block px-2 py-0.5 rounded-full ${
+                            isToday
+                              ? 'bg-rose-600 text-white'
+                              : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {day.getDate()}
+                        </div>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {/* Corpo Griglia: Ore e Slot */}
+            <div className="flex relative">
+              
+              {/* Colonna Orari a Sinistra */}
+              <div className="w-14 sm:w-16 shrink-0 border-r border-slate-200 dark:border-slate-800 select-none bg-slate-50/95 dark:bg-slate-950/95 sticky left-0 z-20">
+                {TIME_SLOTS.map((slot) => (
+                  <div
+                    key={slot}
+                    style={{ height: `${SLOT_HEIGHT}px` }}
+                    className="border-b border-slate-100 dark:border-slate-800/80 px-1 py-1 text-right text-[10px] font-mono font-bold text-slate-400 flex items-start justify-end"
+                  >
+                    {slot}
+                  </div>
+                ))}
+              </div>
+
+              {/* Colonne Contenuto (Giornaliera o Settimanale) */}
+              <div className="flex-1 flex relative min-w-0">
+                
+                {/* Linea indicatore orario realtime se oggi */}
+                {currentDateStr === todayStr &&
+                  nowMinutes >= DAY_START_MINUTES &&
+                  nowMinutes <= DAY_END_MINUTES && (
+                    <div
+                      style={{
+                        top: `${(nowMinutes - DAY_START_MINUTES) * PIXELS_PER_MINUTE}px`,
+                      }}
+                      className="absolute left-0 right-0 z-30 pointer-events-none flex items-center"
+                    >
+                      <div className="w-2.5 h-2.5 rounded-full bg-rose-600 -ml-1.5 shadow-sm" />
+                      <div className="h-0.5 bg-rose-500 w-full" />
+                    </div>
+                  )}
 
             {subView === 'giorno' ? (
               columnsStaff.map((staff) => {
@@ -838,7 +849,9 @@ export default function AgendaComande({
                   <div
                     key={staff.id ?? 'sala'}
                     onDragOver={handleDragOver}
-                    className="flex-1 min-w-[170px] sm:min-w-[200px] border-r border-slate-200 dark:border-slate-800 last:border-r-0 relative select-none"
+                    className={`flex-1 ${
+                      columnsStaff.length === 1 ? 'min-w-0' : 'min-w-[170px] sm:min-w-[200px]'
+                    } border-r border-slate-200 dark:border-slate-800 last:border-r-0 relative select-none`}
                   >
                     {/* Griglia delle celle orarie da 30 min per click & drop */}
                     {TIME_SLOTS.map((slot) => (
@@ -983,7 +996,7 @@ export default function AgendaComande({
                   <div
                     key={dayStr}
                     onDragOver={handleDragOver}
-                    className="flex-1 min-w-[140px] sm:min-w-[160px] border-r border-slate-200 dark:border-slate-800 last:border-r-0 relative select-none"
+                    className="flex-1 min-w-[135px] sm:min-w-[160px] border-r border-slate-200 dark:border-slate-800 last:border-r-0 relative select-none"
                   >
                     {TIME_SLOTS.map((slot) => (
                       <div
@@ -1054,6 +1067,8 @@ export default function AgendaComande({
                 );
               })
             )}
+              </div>
+            </div>
           </div>
         </div>
       </div>
