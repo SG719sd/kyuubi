@@ -66,6 +66,7 @@ export default async function ComandePage({
       <ComandeView
         prenotazioni={prenotazioniWindow.items}
         initialWindow={{ start: prenotazioniWindow.windowStart, end: prenotazioniWindow.windowEnd }}
+        initialSyncSignature={prenotazioniWindow.syncSignature}
         professionisti={professionisti}
         professionistiServizi={professionistiServizi}
         clienti={clienti}

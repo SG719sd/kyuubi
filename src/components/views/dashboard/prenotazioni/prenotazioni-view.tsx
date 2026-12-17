@@ -21,6 +21,7 @@ import {
   Wrench,
   History,
   Loader2,
+  RefreshCw,
 } from 'lucide-react';
 import AgendaClassica from './agenda-classica';
 import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
@@ -32,10 +33,12 @@ import {
   cambioStatoPrenotazioneAction,
   listPrenotazioniAction,
 } from '@/server/actions/prenotazioni.actions';
+import { useAgendaAutoSync } from '../use-agenda-auto-sync';
 
 interface Props {
   prenotazioni: PrenotazioneWithDetails[];
   initialWindow?: { start: string; end: string };
+  initialSyncSignature?: string;
   professionisti: any[];
   professionistiServizi?: any[];
   clienti: any[];
@@ -50,6 +53,7 @@ interface Props {
 export default function PrenotazioniView({
   prenotazioni: initialPrenotazioni,
   initialWindow,
+  initialSyncSignature,
   professionisti,
   professionistiServizi = [],
   clienti,
@@ -161,6 +165,24 @@ export default function PrenotazioniView({
     senzaOrario?: boolean;
     itemType?: 'servizio' | 'prodotto' | 'piatto';
   }>({});
+
+  const { lastSyncedAt, isSyncing, syncNow } = useAgendaAutoSync({
+    hubId,
+    initialSignature: initialSyncSignature,
+    hasLoadedFullHistory,
+    isPaused: isDrawerOpen || pendingStatusIds.length > 0,
+    onSyncSuccess: ({ items }) => {
+      setPrenotazioniList(items);
+    },
+  });
+
+  const lastSyncedLabel = lastSyncedAt
+    ? lastSyncedAt.toLocaleTimeString('it-IT', {
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+      })
+    : null;
 
   // Status Colors & Badges
   const getStatusBadge = (stato: string) => {
@@ -369,7 +391,23 @@ export default function PrenotazioniView({
           </button>
         </div>
 
-        <div className="flex items-center gap-2 justify-end">
+        <div className="flex flex-col-reverse sm:flex-row sm:items-center gap-2 sm:justify-end">
+          <div className="inline-flex items-center justify-center sm:justify-start gap-1.5 shrink-0">
+            <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums">
+              {lastSyncedLabel ? `Aggiornato alle ${lastSyncedLabel}` : 'Aggiornamento attivo'}
+            </span>
+            <button
+              type="button"
+              onClick={() => void syncNow()}
+              disabled={isSyncing}
+              aria-label="Aggiorna agenda ora"
+              title="Aggiorna ora"
+              className="w-7 h-7 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/50 text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 border border-slate-200/80 dark:border-slate-700/80 inline-flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none shrink-0"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${isSyncing ? 'animate-spin text-indigo-500' : ''}`} />
+            </button>
+          </div>
+
           {isAdmin ? (
             <button
               type="button"

@@ -60,6 +60,7 @@ export default async function PrenotazioniPage({
       <PrenotazioniView
         prenotazioni={prenotazioniWindow.items}
         initialWindow={{ start: prenotazioniWindow.windowStart, end: prenotazioniWindow.windowEnd }}
+        initialSyncSignature={prenotazioniWindow.syncSignature}
         professionisti={professionisti}
         professionistiServizi={professionistiServizi}
         clienti={clienti}

@@ -105,6 +105,47 @@ export class PrenotazioniRepository {
   }
 
   /**
+   * Restituisce una firma leggera (conteggio + ultimo updated_at/id) per rilevare variazioni sul DB
+   */
+  static async getSyncSignature(hubId: string): Promise<string> {
+    const supabase = await createClient();
+
+    const [headerRes, itemsRes] = await Promise.all([
+      supabase
+        .from('prenotazioni')
+        .select('id, updated_at', { count: 'exact' })
+        .eq('id_hub', hubId)
+        .is('deleted_at', null)
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(1),
+      supabase
+        .from('prenotazioni_items')
+        .select('id, updated_at', { count: 'exact' })
+        .eq('id_hub', hubId)
+        .is('deleted_at', null)
+        .order('updated_at', { ascending: false })
+        .order('id', { ascending: false })
+        .limit(1),
+    ]);
+
+    if (headerRes.error) throw new Error(headerRes.error.message);
+    if (itemsRes.error) throw new Error(itemsRes.error.message);
+
+    const latestHeader = headerRes.data?.[0];
+    const latestItem = itemsRes.data?.[0];
+
+    return [
+      headerRes.count ?? 0,
+      latestHeader?.id ?? 0,
+      latestHeader?.updated_at ?? '',
+      itemsRes.count ?? 0,
+      latestItem?.id ?? 0,
+      latestItem?.updated_at ?? '',
+    ].join('|');
+  }
+
+  /**
    * Recupera lo storico delle prenotazioni/ordini di un cliente specifico (per id_rubrica e/o id_user)
    */
   static async listByCliente(

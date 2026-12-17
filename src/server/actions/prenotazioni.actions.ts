@@ -32,6 +32,25 @@ export async function listPrenotazioniAction(
   }
 }
 
+export async function syncPrenotazioniAction(
+  hubId: string,
+  options?: {
+    knownSignature?: string | null;
+    fullHistory?: boolean;
+  }
+) {
+  try {
+    const ctx = await requireHubMember(hubId);
+    const result = await PrenotazioniService.syncPrenotazioniIfChanged(ctx.hubId, options);
+    return { success: true as const, ...result };
+  } catch (err: any) {
+    return {
+      success: false as const,
+      error: err.message || 'Errore durante la sincronizzazione delle prenotazioni',
+    };
+  }
+}
+
 export async function listPrenotazioniClienteAction(
   hubId: string,
   rubricaId?: number | null,

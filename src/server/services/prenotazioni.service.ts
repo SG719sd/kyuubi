@@ -56,13 +56,63 @@ export class PrenotazioniService {
    */
   static async listPrenotazioniWindow(hubId: string) {
     const { startDate, endDate } = this.getDefaultOperationalWindow();
+    const [items, syncSignature] = await Promise.all([
+      PrenotazioniRepository.listByHubId(hubId, {
+        startDate,
+        endDate,
+        includeUntimed: true,
+        limit: 500,
+      }),
+      PrenotazioniRepository.getSyncSignature(hubId),
+    ]);
+    return {
+      items,
+      windowStart: startDate,
+      windowEnd: endDate,
+      syncSignature,
+    };
+  }
+
+  /**
+   * Verifica se ci sono modifiche alle prenotazioni dell'Hub rispetto alla firma nota;
+   * scarica i record completi solo quando rileva una variazione reale.
+   */
+  static async syncPrenotazioniIfChanged(
+    hubId: string,
+    options?: {
+      knownSignature?: string | null;
+      fullHistory?: boolean;
+    }
+  ) {
+    const currentSignature = await PrenotazioniRepository.getSyncSignature(hubId);
+
+    if (options?.knownSignature && options.knownSignature === currentSignature) {
+      return {
+        changed: false as const,
+        signature: currentSignature,
+      };
+    }
+
+    if (options?.fullHistory) {
+      const items = await PrenotazioniRepository.listByHubId(hubId, { limit: 1500 });
+      return {
+        changed: true as const,
+        signature: currentSignature,
+        items,
+      };
+    }
+
+    const { startDate, endDate } = this.getDefaultOperationalWindow();
     const items = await PrenotazioniRepository.listByHubId(hubId, {
       startDate,
       endDate,
       includeUntimed: true,
       limit: 500,
     });
+
     return {
+      changed: true as const,
+      signature: currentSignature,
       items,
       windowStart: startDate,
       windowEnd: endDate,
