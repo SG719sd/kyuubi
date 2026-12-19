@@ -112,3 +112,117 @@ export async function logoutAction() {
   await supabase.auth.signOut();
   redirect('/login');
 }
+
+const passwordSchema = z
+  .string()
+  .min(8, 'La password deve contenere almeno 8 caratteri')
+  .max(200)
+  .regex(/[A-Z]/, 'La password deve contenere almeno una lettera maiuscola')
+  .regex(/[0-9]/, 'La password deve contenere almeno un numero')
+  .regex(/[^A-Za-z0-9]/, 'La password deve contenere almeno un carattere speciale');
+
+const forgotPasswordSchema = z.object({
+  email: z.string().trim().email('Inserisci un indirizzo email valido').max(255),
+});
+
+const resetPasswordSchema = z
+  .object({
+    password: passwordSchema,
+    confirmPassword: z.string().min(1, 'Conferma la nuova password').max(200),
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Le password non coincidono.',
+    path: ['confirmPassword'],
+  });
+
+function normalizeHttpOrigin(rawUrl: string | null | undefined): string | null {
+  if (!rawUrl) return null;
+  try {
+    const parsed = new URL(rawUrl.trim());
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return null;
+    }
+    return parsed.origin;
+  } catch {
+    return null;
+  }
+}
+
+async function getSafeOrigin(): Promise<string> {
+  const envOrigin = normalizeHttpOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  if (envOrigin) return envOrigin;
+
+  const headersList = await headers();
+  const forwardedHost = headersList.get('x-forwarded-host')?.split(',')[0].trim();
+  const host = forwardedHost || headersList.get('host')?.split(',')[0].trim();
+  const forwardedProto = headersList.get('x-forwarded-proto')?.split(',')[0].trim();
+
+  if (host) {
+    const proto =
+      forwardedProto === 'http' || forwardedProto === 'https'
+        ? forwardedProto
+        : host.startsWith('localhost') || host.startsWith('127.0.0.1')
+          ? 'http'
+          : 'https';
+    const derived = normalizeHttpOrigin(`${proto}://${host}`);
+    if (derived) return derived;
+  }
+
+  return 'http://localhost:3000';
+}
+
+export async function requestPasswordResetAction(formData: FormData): Promise<ActionResponse> {
+  const parsed = forgotPasswordSchema.safeParse({
+    email: String(formData.get('email') || ''),
+  });
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Inserisci un indirizzo email valido.',
+    };
+  }
+
+  try {
+    const origin = await getSafeOrigin();
+    const redirectTo = `${origin}/auth/callback?next=/reset-password`;
+    await AuthOrchestrator.requestPasswordReset(parsed.data.email, redirectTo);
+    return {
+      success: true,
+      message:
+        'Se l\'indirizzo email è associato a un account, riceverai a breve un link per reimpostare la password. Controlla anche la cartella spam.',
+    };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      success: false,
+      error: msg || 'Impossibile inviare l\'email di recupero al momento.',
+    };
+  }
+}
+
+export async function updatePasswordAction(formData: FormData): Promise<ActionResponse> {
+  const parsed = resetPasswordSchema.safeParse({
+    password: String(formData.get('password') || ''),
+    confirmPassword: String(formData.get('confirmPassword') || ''),
+  });
+
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: parsed.error.issues[0]?.message || 'Password non valida.',
+    };
+  }
+
+  try {
+    await AuthOrchestrator.updatePassword(parsed.data.password);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      success: false,
+      error: msg || 'Impossibile aggiornare la password.',
+    };
+  }
+
+  redirect('/login?reset=success');
+}

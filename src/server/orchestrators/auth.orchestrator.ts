@@ -90,4 +90,45 @@ export class AuthOrchestrator {
 
     return { user: data.user, profile };
   }
+
+  static async requestPasswordReset(email: string, redirectTo: string): Promise<void> {
+    const supabase = await createClient();
+
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo,
+    });
+
+    if (error) {
+      const msg = error.message?.toLowerCase() || '';
+      if (error.status === 429 || msg.includes('rate limit') || msg.includes('too many')) {
+        throw new Error('Troppi tentativi ravvicinati. Attendi qualche minuto prima di riprovare.');
+      }
+      if (msg.includes('user not found') || msg.includes('not found')) {
+        // Evita enumerazione degli utenti: non esporre se l'email esiste o meno
+        return;
+      }
+      console.error('❌ ERRORE RESET PASSWORD SUPABASE:', error.message);
+      throw new Error(error.message || 'Impossibile inviare l\'email di recupero.');
+    }
+  }
+
+  static async updatePassword(newPassword: string): Promise<void> {
+    const supabase = await createClient();
+
+    const { data: { user }, error: userError } = await supabase.auth.getUser();
+    if (userError || !user) {
+      throw new Error('Sessione di recupero scaduta o non valida. Richiedi un nuovo link.');
+    }
+
+    const { error } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+
+    if (error) {
+      console.error('❌ ERRORE AGGIORNAMENTO PASSWORD SUPABASE:', error.message);
+      throw new Error(error.message || 'Impossibile aggiornare la password.');
+    }
+
+    await supabase.auth.signOut();
+  }
 }
