@@ -81,22 +81,29 @@ export async function registerAction(formData: FormData): Promise<ActionResponse
     : (realIp || '127.0.0.1');
 
   try {
+    const origin = await getSafeOrigin();
+    const emailRedirectTo = `${origin}/auth/callback?next=/dashboard`;
+
     const result = await AuthOrchestrator.register({
       email: parsed.data.email,
       password: parsed.data.password,
       nome: parsed.data.nome,
       cognome: parsed.data.cognome,
       telefono: parsed.data.telefono,
+      emailRedirectTo,
       tosAccettato,
       marketingAccettato,
       ipAddress,
     });
 
+    const cookieStore = await cookies();
+    cookieStore.delete(RECOVERY_COOKIE_NAME);
+
     // Se Supabase richiede conferma dell'email, session sarà null
     if (!result.session) {
       return {
         success: true,
-        message: 'Registrazione effettuata con successo! Abbiamo inviato un\'email di conferma: verifica la tua casella di posta per attivare l\'account prima di accedere.',
+        message: 'Registrazione effettuata con successo! Abbiamo inviato un\'email di conferma: verifica la tua casella di posta per attivare l\'account e accedere alla dashboard.',
       };
     }
   } catch (err: any) {
@@ -149,7 +156,9 @@ function normalizeHttpOrigin(rawUrl: string | null | undefined): string | null {
 }
 
 async function getSafeOrigin(): Promise<string> {
-  const envOrigin = normalizeHttpOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  const envOrigin = normalizeHttpOrigin(
+    process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL
+  );
   if (envOrigin) return envOrigin;
 
   const headersList = await headers();

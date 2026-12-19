@@ -10,6 +10,7 @@ export type RegisterParams = {
   nome: string;
   cognome: string;
   telefono: string;
+  emailRedirectTo?: string;
   tosAccettato?: boolean;
   marketingAccettato?: boolean;
   ipAddress: string;
@@ -24,6 +25,7 @@ export class AuthOrchestrator {
       email: params.email,
       password: params.password,
       options: {
+        emailRedirectTo: params.emailRedirectTo,
         data: {
           nome: params.nome,
           cognome: params.cognome,

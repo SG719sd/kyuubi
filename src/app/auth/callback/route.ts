@@ -8,10 +8,18 @@ const FALLBACK_SUPABASE_KEY = 'placeholder-anon-key';
 const RECOVERY_COOKIE_NAME = 'kyuubi_pwd_recovery';
 
 function getSafeNextPath(rawNext: string | null, fallback: string): string {
-  if (!rawNext || !rawNext.startsWith('/') || rawNext.startsWith('//')) {
+  if (!rawNext || !rawNext.startsWith('/') || rawNext.startsWith('//') || rawNext.includes('\\')) {
     return fallback;
   }
-  return rawNext;
+  try {
+    const parsed = new URL(rawNext, 'http://localhost');
+    if (parsed.origin !== 'http://localhost' || !parsed.pathname.startsWith('/')) {
+      return fallback;
+    }
+    return `${parsed.pathname}${parsed.search}`;
+  } catch {
+    return fallback;
+  }
 }
 
 function normalizeHttpOrigin(rawUrl: string | null | undefined): string | null {
@@ -28,7 +36,9 @@ function normalizeHttpOrigin(rawUrl: string | null | undefined): string | null {
 }
 
 function getPublicOrigin(request: NextRequest): string {
-  const envOrigin = normalizeHttpOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  const envOrigin = normalizeHttpOrigin(
+    process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_SITE_URL
+  );
   if (envOrigin) return envOrigin;
 
   const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0].trim();
@@ -70,10 +80,14 @@ export async function GET(request: NextRequest) {
   const errorCode = searchParams.get('error_code');
   const hasRecoveryCookie = request.cookies.get(RECOVERY_COOKIE_NAME)?.value === '1';
 
+  const isExplicitNonRecovery =
+    Boolean(rawNext && !rawNext.startsWith('/reset-password')) ||
+    (Boolean(typeParam) && typeParam !== 'recovery');
+
   const isRecovery =
     typeParam === 'recovery' ||
     Boolean(rawNext && rawNext.startsWith('/reset-password')) ||
-    hasRecoveryCookie;
+    (!isExplicitNonRecovery && hasRecoveryCookie);
 
   const next = getSafeNextPath(rawNext, isRecovery ? '/reset-password' : '/dashboard');
 
