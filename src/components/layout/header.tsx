@@ -78,6 +78,17 @@ export function Header({
 
   const pathname = usePathname();
 
+  // Reindirizza eventuali link di recupero password con hash fragment (#access_token=...&type=recovery)
+  // direttamente alla pagina dedicata /reset-password da qualunque rotta dell'app
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const hash = window.location.hash;
+    if (!hash || pathname === '/reset-password') return;
+    if (hash.includes('type=recovery')) {
+      window.location.replace(`/reset-password${hash}`);
+    }
+  }, [pathname]);
+
   // Rilevamento Hub
   const hubMatch = pathname ? pathname.match(/\/dashboard\/hubs\/([^\/]+)/) : null;
   const currentSlug = hubMatch ? hubMatch[1] : null;

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuthOrchestrator } from '../orchestrators/auth.orchestrator';
 import { ActionResponse } from '@/types';
 import { redirect } from 'next/navigation';
-import { headers } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 
 const loginSchema = z.object({
   email: z.string().trim().email('Inserisci un indirizzo email valido').max(255),
@@ -171,6 +171,8 @@ async function getSafeOrigin(): Promise<string> {
   return 'http://localhost:3000';
 }
 
+const RECOVERY_COOKIE_NAME = 'kyuubi_pwd_recovery';
+
 export async function requestPasswordResetAction(formData: FormData): Promise<ActionResponse> {
   const parsed = forgotPasswordSchema.safeParse({
     email: String(formData.get('email') || ''),
@@ -185,18 +187,57 @@ export async function requestPasswordResetAction(formData: FormData): Promise<Ac
 
   try {
     const origin = await getSafeOrigin();
-    const redirectTo = `${origin}/auth/callback?next=/reset-password`;
+    const redirectTo = `${origin}/auth/callback?type=recovery&next=/reset-password`;
     await AuthOrchestrator.requestPasswordReset(parsed.data.email, redirectTo);
+
+    const cookieStore = await cookies();
+    cookieStore.set(RECOVERY_COOKIE_NAME, '1', {
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      maxAge: 60 * 30,
+      secure: origin.startsWith('https://'),
+    });
+
     return {
       success: true,
       message:
-        'Se l\'indirizzo email è associato a un account, riceverai a breve un link per reimpostare la password. Controlla anche la cartella spam.',
+        'Se l\'indirizzo email è associato a un account, riceverai a breve un link per reimpostare la password. Apri il link dallo stesso browser e controlla anche la cartella spam.',
     };
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : '';
     return {
       success: false,
       error: msg || 'Impossibile inviare l\'email di recupero al momento.',
+    };
+  }
+}
+
+const recoverySessionSchema = z.object({
+  accessToken: z.string().min(10, 'Token non valido').max(4096),
+  refreshToken: z.string().min(5, 'Token non valido').max(4096),
+});
+
+export async function setRecoverySessionAction(
+  accessToken: string,
+  refreshToken: string
+): Promise<ActionResponse> {
+  const parsed = recoverySessionSchema.safeParse({ accessToken, refreshToken });
+  if (!parsed.success) {
+    return {
+      success: false,
+      error: 'Il link di recupero è scaduto o non è valido. Richiedi un nuovo link.',
+    };
+  }
+
+  try {
+    await AuthOrchestrator.setRecoverySession(parsed.data.accessToken, parsed.data.refreshToken);
+    return { success: true };
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : '';
+    return {
+      success: false,
+      error: msg || 'Il link di recupero è scaduto o non è valido. Richiedi un nuovo link.',
     };
   }
 }
@@ -216,6 +257,8 @@ export async function updatePasswordAction(formData: FormData): Promise<ActionRe
 
   try {
     await AuthOrchestrator.updatePassword(parsed.data.password);
+    const cookieStore = await cookies();
+    cookieStore.delete(RECOVERY_COOKIE_NAME);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : '';
     return {

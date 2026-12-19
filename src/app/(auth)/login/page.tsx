@@ -43,8 +43,25 @@ function LoginContent() {
   const [showPassword, setShowPassword] = useState(false);
   const submitLockRef = useRef(false);
 
-  // Sincronizza stato e messaggi se i searchParams cambiano
+  // Sincronizza stato e messaggi se i searchParams o hash cambiano
   useEffect(() => {
+    if (typeof window !== 'undefined' && window.location.hash.length > 1) {
+      const hashParams = new URLSearchParams(window.location.hash.substring(1));
+      if (hashParams.get('type') === 'recovery' || hashParams.get('access_token')) {
+        window.location.replace(`/reset-password${window.location.hash}`);
+        return;
+      }
+      if (hashParams.get('error') || hashParams.get('error_code')) {
+        setMode('forgot');
+        setAlert({
+          type: 'error',
+          message: 'Il link di recupero è scaduto o non è valido. Richiedi un nuovo link.',
+        });
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        return;
+      }
+    }
+
     const param = searchParams.get('tab') || searchParams.get('mode');
     if (param === 'register') {
       setMode('register');
@@ -60,7 +77,11 @@ function LoginContent() {
         type: 'success',
         message: 'Password aggiornata con successo! Ora puoi accedere con la tua nuova password.',
       });
-    } else if (searchParams.get('error') === 'recovery_link_invalid') {
+    } else if (
+      searchParams.get('error') === 'recovery_link_invalid' ||
+      searchParams.get('error_code') === 'otp_expired'
+    ) {
+      setMode('forgot');
       setAlert({
         type: 'error',
         message: 'Il link di recupero non è valido o è scaduto. Richiedi un nuovo link.',

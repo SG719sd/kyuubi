@@ -8,12 +8,17 @@ import { cache } from 'react';
 const FALLBACK_SUPABASE_URL = 'https://placeholder.supabase.co';
 const FALLBACK_SUPABASE_KEY = 'placeholder-anon-key';
 
+const SUPABASE_URL =
+  process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL || FALLBACK_SUPABASE_URL;
+const SUPABASE_ANON_KEY =
+  process.env.SUPABASE_ANON_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || FALLBACK_SUPABASE_KEY;
+
 export const createClient = cache(async () => {
   const cookieStore = await cookies();
 
   return createServerClient<Database>(
-    process.env.SUPABASE_URL || FALLBACK_SUPABASE_URL,
-    process.env.SUPABASE_ANON_KEY || FALLBACK_SUPABASE_KEY,
+    SUPABASE_URL,
+    SUPABASE_ANON_KEY,
     {
       cookies: {
         getAll() {
@@ -50,7 +55,7 @@ export function createAdminClient() {
   if (!serviceKey) return null;
 
   return createSupabaseClient<Database>(
-    process.env.SUPABASE_URL || FALLBACK_SUPABASE_URL,
+    SUPABASE_URL,
     serviceKey,
     {
       auth: {

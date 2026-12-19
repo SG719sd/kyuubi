@@ -46,17 +46,48 @@ export async function updateSession(request: NextRequest) {
   });
 
   const pathname = request.nextUrl.pathname;
+  const searchParams = request.nextUrl.searchParams;
   const isAuthRoute = pathname.startsWith('/login');
+  const isResetPasswordRoute = pathname.startsWith('/reset-password');
   const isDashboardRoute = pathname.startsWith('/dashboard');
   const isRootRoute = pathname === '/';
 
-  // Per pagine pubbliche informative (prezzi, privacy, supporto, termini), restituisci subito con header sanitizzati
+  // Se Supabase reindirizza il link email (es. ?code=... o ?token_hash=...&type=recovery)
+  // su /, /login o /reset-password invece di /auth/callback, inoltriamo subito al callback handler.
+  if (isRootRoute || isAuthRoute || isResetPasswordRoute) {
+    const hasAuthCode = searchParams.has('code');
+    const hasTokenHash = searchParams.has('token_hash') && searchParams.has('type');
+
+    if (hasAuthCode || hasTokenHash) {
+      const callbackUrl = request.nextUrl.clone();
+      callbackUrl.pathname = '/auth/callback';
+
+      const hasRecoveryCookie = request.cookies.get('kyuubi_pwd_recovery')?.value === '1';
+      if (
+        !callbackUrl.searchParams.has('next') &&
+        (isResetPasswordRoute ||
+          searchParams.get('type') === 'recovery' ||
+          hasRecoveryCookie)
+      ) {
+        callbackUrl.searchParams.set('next', '/reset-password');
+      }
+      return NextResponse.redirect(callbackUrl);
+    }
+  }
+
+  // Per pagine pubbliche informative e reset-password, restituisci subito con header sanitizzati
   if (!isAuthRoute && !isDashboardRoute && !isRootRoute) {
     return supabaseResponse;
   }
 
-  const supabaseUrl = process.env.SUPABASE_URL || 'https://placeholder.supabase.co';
-  const supabaseKey = process.env.SUPABASE_ANON_KEY || 'placeholder-anon-key';
+  const supabaseUrl =
+    process.env.SUPABASE_URL ||
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    'https://placeholder.supabase.co';
+  const supabaseKey =
+    process.env.SUPABASE_ANON_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ||
+    'placeholder-anon-key';
 
   let user = null;
   let supabase: ReturnType<typeof createServerClient<Database>> | null = null;

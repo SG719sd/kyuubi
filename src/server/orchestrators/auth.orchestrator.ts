@@ -112,6 +112,20 @@ export class AuthOrchestrator {
     }
   }
 
+  static async setRecoverySession(accessToken: string, refreshToken: string): Promise<void> {
+    const supabase = await createClient();
+
+    const { data, error } = await supabase.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+
+    if (error || !data.session) {
+      console.error('❌ ERRORE SET RECOVERY SESSION:', error?.message);
+      throw new Error('Il link di recupero è scaduto o non è valido. Richiedi un nuovo link.');
+    }
+  }
+
   static async updatePassword(newPassword: string): Promise<void> {
     const supabase = await createClient();
 
@@ -125,6 +139,13 @@ export class AuthOrchestrator {
     });
 
     if (error) {
+      const msg = error.message?.toLowerCase() || '';
+      if (msg.includes('same password') || msg.includes('different from the old')) {
+        throw new Error('La nuova password deve essere diversa da quella precedente.');
+      }
+      if (msg.includes('weak') || msg.includes('password should')) {
+        throw new Error('La password scelta non soddisfa i requisiti minimi di sicurezza.');
+      }
       console.error('❌ ERRORE AGGIORNAMENTO PASSWORD SUPABASE:', error.message);
       throw new Error(error.message || 'Impossibile aggiornare la password.');
     }
