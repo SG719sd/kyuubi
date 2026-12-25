@@ -16,14 +16,14 @@ import {
   AlertTriangle,
   ArrowRight,
   Database,
-  CheckCircle2,
-  XCircle,
   Loader2,
   UtensilsCrossed,
   ShoppingBag,
   Wrench,
+  Link2,
 } from 'lucide-react';
 import type { AgendaRecord } from '@/server/repositories/agenda.repository';
+import { useToast } from '@/components/ui/feedback-provider';
 import {
   listAgendaPageAction,
   listAgendaRangeAction,
@@ -180,6 +180,20 @@ function normalizePhoneForWa(phone: string): string {
   return digits;
 }
 
+const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+function resolveStaffColor(rec: AgendaRecord, staffList: any[]): string | null {
+  const direct = (rec.professionisti as { colore?: string | null } | null)?.colore;
+  if (direct && HEX_COLOR_RE.test(direct.trim())) return direct.trim();
+  if (rec.id_professionista) {
+    const found = staffList.find((p) => Number(p.id) === Number(rec.id_professionista));
+    if (found?.colore && HEX_COLOR_RE.test(String(found.colore).trim())) {
+      return String(found.colore).trim();
+    }
+  }
+  return null;
+}
+
 function ItemTypeIcon({ tipo }: { tipo: string }) {
   if (tipo === 'piatto') return <UtensilsCrossed className="w-3 h-3 text-rose-500 shrink-0" />;
   if (tipo === 'prodotto') return <ShoppingBag className="w-3 h-3 text-amber-500 shrink-0" />;
@@ -256,25 +270,25 @@ export function UnifiedAgendaView({
   const [drawerInitStaffId, setDrawerInitStaffId] = useState<number | null | undefined>(undefined);
 
   // Stato avanzamento rapido + timer ritardi
+  const toast = useToast();
   const [advancingId, setAdvancingId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-  const toastTimerRef = useRef<number | null>(null);
   const rangeFetchLockRef = useRef<Set<string>>(new Set());
-
-  const showToast = useCallback((type: 'success' | 'error', text: string) => {
-    setToast({ type, text });
-    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    toastTimerRef.current = window.setTimeout(() => setToast(null), 3200);
-  }, []);
 
   useEffect(() => {
     const t = window.setInterval(() => setNowMs(Date.now()), 60_000);
-    return () => {
-      window.clearInterval(t);
-      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
-    };
+    return () => window.clearInterval(t);
   }, []);
+
+  const handleCopyViewLink = useCallback(async () => {
+    if (typeof window === 'undefined') return;
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      toast.success('Link della vista copiato negli appunti');
+    } catch {
+      toast.error('Impossibile copiare automaticamente il link');
+    }
+  }, [toast]);
 
   // Allinea i record se i server props vengono aggiornati dopo revalidatePath / router.refresh
   useEffect(() => {
@@ -349,14 +363,14 @@ export function UnifiedAgendaView({
         setMigrationRequired(Boolean(res.data.migrationRequired));
         setHasFetchedPageOnce(true);
       } else if (!res.success) {
-        showToast('error', res.error);
+        toast.error(res.error);
       }
-    } catch {
-      showToast('error', 'Errore di rete nel caricamento della pagina');
+    } catch (err) {
+      toast.error(err, 'Errore di rete nel caricamento della pagina');
     } finally {
       setIsLoadingPage(false);
     }
-  }, [module, hubId, dateFrom, dateTo, statusFilter, parsedStaffFilter, currentPage, pageSize, showToast]);
+  }, [module, hubId, dateFrom, dateTo, statusFilter, parsedStaffFilter, currentPage, pageSize, toast]);
 
   useEffect(() => {
     if (viewMode === 'elenco') {
@@ -517,13 +531,13 @@ export function UnifiedAgendaView({
         setPagedRecords((prev) =>
           prev.map((x) => (x.id === rec.id ? { ...x, stato: nextCfg.next } : x))
         );
-        showToast('success', `${cfg.labels.singular} #${rec.id} → ${cfg.labels.status[nextCfg.next]}`);
+        toast.success(`${cfg.labels.singular} #${rec.id} → ${cfg.labels.status[nextCfg.next]}`);
         router.refresh();
       } else {
-        showToast('error', res.error);
+        toast.error(res.error);
       }
-    } catch {
-      showToast('error', 'Errore di rete durante il cambio stato');
+    } catch (err) {
+      toast.error(err, 'Errore di rete durante il cambio stato');
     } finally {
       setAdvancingId(null);
     }
@@ -558,16 +572,18 @@ export function UnifiedAgendaView({
     const total = getRecordTotal(rec);
     const quick = cfg.labels.quickAdvance[rec.stato as keyof typeof cfg.labels.quickAdvance];
     const phone = rec.rubrica?.telefono || '';
+    const staffColor = resolveStaffColor(rec, professionisti);
 
     return (
       <div
         key={rec.id}
         onClick={() => openEditDrawer(rec)}
+        style={staffColor ? { borderLeftColor: staffColor, borderLeftWidth: '4px' } : undefined}
         className={`group rounded-2xl border p-3.5 sm:p-4 bg-white dark:bg-slate-900 transition-all cursor-pointer hover:shadow-md ${
           overdueMin >= 30
-            ? 'border-l-4 border-l-rose-500 border-rose-200 dark:border-rose-800/70'
+            ? `${staffColor ? '' : 'border-l-4 border-l-rose-500 '}border-rose-200 dark:border-rose-800/70`
             : overdueMin > 0
-            ? 'border-l-4 border-l-amber-500 border-amber-200 dark:border-amber-800/70'
+            ? `${staffColor ? '' : 'border-l-4 border-l-amber-500 '}border-amber-200 dark:border-amber-800/70`
             : 'border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
         }`}
       >
@@ -623,8 +639,15 @@ export function UnifiedAgendaView({
 
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-slate-500 dark:text-slate-400 pt-0.5">
                 {rec.professionisti?.nome && (
-                  <span className="inline-flex items-center gap-1 font-medium">
-                    <User className="w-3 h-3" />
+                  <span className="inline-flex items-center gap-1.5 font-medium">
+                    {staffColor ? (
+                      <span
+                        className="w-2 h-2 rounded-full shrink-0"
+                        style={{ backgroundColor: staffColor }}
+                      />
+                    ) : (
+                      <User className="w-3 h-3" />
+                    )}
                     {rec.professionisti.nome}
                   </span>
                 )}
@@ -739,6 +762,7 @@ export function UnifiedAgendaView({
               const total = getRecordTotal(rec);
               const quick = cfg.labels.quickAdvance[rec.stato as keyof typeof cfg.labels.quickAdvance];
               const phone = rec.rubrica?.telefono || '';
+              const staffColor = resolveStaffColor(rec, professionisti);
 
               return (
                 <tr
@@ -752,7 +776,10 @@ export function UnifiedAgendaView({
                       : ''
                   }`}
                 >
-                  <td className="py-2.5 px-3 align-middle whitespace-nowrap tabular-nums">
+                  <td
+                    style={staffColor ? { borderLeftColor: staffColor, borderLeftWidth: '3px' } : undefined}
+                    className="py-2.5 px-3 align-middle whitespace-nowrap tabular-nums"
+                  >
                     <div className="font-black text-slate-900 dark:text-white">{timeStr}</div>
                     <div className="text-[10px] text-slate-400 flex items-center gap-1">
                       <span>{dateShort}</span>
@@ -793,7 +820,17 @@ export function UnifiedAgendaView({
                   </td>
 
                   <td className="py-2.5 px-3 align-middle text-slate-600 dark:text-slate-300">
-                    {rec.professionisti?.nome || (
+                    {rec.professionisti?.nome ? (
+                      <span className="inline-flex items-center gap-1.5 font-medium">
+                        {staffColor && (
+                          <span
+                            className="w-2 h-2 rounded-full shrink-0"
+                            style={{ backgroundColor: staffColor }}
+                          />
+                        )}
+                        <span>{rec.professionisti.nome}</span>
+                      </span>
+                    ) : (
                       <span className="text-slate-400">{cfg.labels.operatorUnassigned}</span>
                     )}
                   </td>
@@ -856,24 +893,6 @@ export function UnifiedAgendaView({
 
   return (
     <div className="space-y-4 pb-24 sm:pb-4 min-w-0">
-      {/* Toast notifiche */}
-      {toast && (
-        <div
-          className={`fixed bottom-20 sm:bottom-6 right-4 z-50 px-3.5 py-2.5 rounded-xl border shadow-lg text-xs font-bold flex items-center gap-2 max-w-[90vw] ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <XCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span className="truncate">{toast.text}</span>
-        </div>
-      )}
-
       {/* Banner migrazione DB mancante (non bloccante) */}
       {migrationRequired && (
         <div className="rounded-2xl border border-amber-300 dark:border-amber-800 bg-amber-50/95 dark:bg-amber-950/40 p-3.5 sm:p-4 flex items-start gap-3">
@@ -925,8 +944,18 @@ export function UnifiedAgendaView({
             </button>
           </div>
 
-          {/* Azioni desktop: Aggiorna + Nuovo */}
+          {/* Azioni desktop: Copia link + Aggiorna + Nuovo */}
           <div className="flex items-center gap-2 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={() => void handleCopyViewLink()}
+              className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+              title="Copia link vista con filtri attivi"
+              aria-label="Copia link vista"
+            >
+              <Link2 className="w-4 h-4" />
+            </button>
+
             <button
               type="button"
               onClick={() => {

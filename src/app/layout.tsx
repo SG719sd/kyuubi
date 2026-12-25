@@ -3,6 +3,7 @@ import { Inter } from 'next/font/google';
 import { unstable_rethrow } from 'next/navigation';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme/theme-provider';
+import { FeedbackProvider } from '@/components/ui/feedback-provider';
 import { Header } from '@/components/layout/header';
 import { Footer } from '@/components/layout/footer';
 import { getCurrentUser } from '@/utils/supabase/server';
@@ -177,9 +178,11 @@ export default async function RootLayout({
           enableSystem={false} /* <--- Opzionale: Ignora il tema di sistema per forzare il default */
           disableTransitionOnChange
         >
-          <Header user={user ? { id: user.id, email: user.email } : null} userHubs={userHubs} />
-          <main className="flex-grow">{children}</main>
-          <Footer />
+          <FeedbackProvider>
+            <Header user={user ? { id: user.id, email: user.email } : null} userHubs={userHubs} />
+            <main className="flex-grow">{children}</main>
+            <Footer />
+          </FeedbackProvider>
         </ThemeProvider>
       </body>
     </html>

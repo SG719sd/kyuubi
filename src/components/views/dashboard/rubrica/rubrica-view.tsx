@@ -25,6 +25,7 @@ import {
   listRubricaPaginatedAction,
 } from '@/server/actions/rubrica.actions';
 import type { RubricaPaginatedResult } from '@/server/repositories/rubrica.repository';
+import { useConfirm, useToast } from '@/components/ui/feedback-provider';
 
 export default function RubricaView({
   initialData,
@@ -39,6 +40,8 @@ export default function RubricaView({
   hubSlug: string;
   isAdmin: boolean;
 }) {
+  const toast = useToast();
+  const confirm = useConfirm();
   const [items, setItems] = useState<any[]>(initialData.items);
   const [totalItems, setTotalItems] = useState<number>(initialData.total);
   const [currentPage, setCurrentPage] = useState<number>(initialData.page);
@@ -163,15 +166,26 @@ export default function RubricaView({
 
   const handleDelete = async (id: number, nome: string) => {
     if (!isAdmin || deleteLockRef.current.has(id)) return;
-    if (!confirm(`Sei sicuro di voler eliminare "${nome}" dalla rubrica?`)) return;
+    const confirmed = await confirm({
+      title: 'Eliminare il contatto?',
+      message: `"${nome}" verrà rimosso dalla rubrica dell’Hub.`,
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!confirmed) return;
     deleteLockRef.current.add(id);
     setDeletingIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
     try {
       const res = await deleteRubricaAction(id, hubSlug);
       if (res.success) {
+        toast.success(`"${nome}" rimosso dalla rubrica`);
         const nextPage = items.length === 1 && safePage > 1 ? safePage - 1 : safePage;
         await fetchPage(nextPage, search, pageSize);
+      } else {
+        toast.error(res.error || 'Impossibile eliminare il contatto');
       }
+    } catch (err) {
+      toast.error(err, 'Errore di rete durante l’eliminazione');
     } finally {
       deleteLockRef.current.delete(id);
       setDeletingIds((prev) => prev.filter((item) => item !== id));

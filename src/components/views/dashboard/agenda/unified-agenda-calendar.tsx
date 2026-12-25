@@ -7,8 +7,6 @@ import {
   Clock,
   Plus,
   Users,
-  CheckCircle2,
-  XCircle,
   Loader2,
   CalendarClock,
   AlertTriangle,
@@ -16,6 +14,7 @@ import {
 } from 'lucide-react';
 import type { AgendaRecord } from '@/server/repositories/agenda.repository';
 import { rescheduleAgendaAction } from '@/server/actions/agenda.actions';
+import { useToast } from '@/components/ui/feedback-provider';
 import {
   type AgendaModule,
   getAgendaModuleConfig,
@@ -132,9 +131,55 @@ const ACCENT_THEME = {
   },
 } as const;
 
-function getCardTone(stato: string, overdueMinutes: number) {
+const HEX_COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+function safeHexToRgba(hex: string | null | undefined, alpha: number): string | undefined {
+  if (!hex || !HEX_COLOR_RE.test(hex.trim())) return undefined;
+  let clean = hex.trim().slice(1);
+  if (clean.length === 3) {
+    clean = clean.split('').map((c) => c + c).join('');
+  }
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+function resolveStaffColor(record: AgendaRecord, staffList: any[]): string | null {
+  const direct = (record.professionisti as { colore?: string | null } | null)?.colore;
+  if (direct && HEX_COLOR_RE.test(direct.trim())) return direct.trim();
+  if (record.id_professionista) {
+    const found = staffList.find((p) => Number(p.id) === Number(record.id_professionista));
+    if (found?.colore && HEX_COLOR_RE.test(String(found.colore).trim())) {
+      return String(found.colore).trim();
+    }
+  }
+  return null;
+}
+
+function getStatusDotColor(stato: string): string {
+  switch (stato) {
+    case 'completata':
+      return 'bg-emerald-500';
+    case 'confermata':
+      return 'bg-blue-500';
+    case 'cancellata':
+      return 'bg-slate-400';
+    default:
+      return 'bg-amber-500';
+  }
+}
+
+function getCardTone(stato: string, overdueMinutes: number, hasStaffColor: boolean) {
   if (stato === 'cancellata') {
     return 'bg-slate-100/90 dark:bg-slate-900/70 border-slate-300 dark:border-slate-700 text-slate-500 line-through opacity-70';
+  }
+  if (hasStaffColor) {
+    return overdueMinutes >= 30
+      ? 'border-slate-200/80 dark:border-slate-700/80 ring-1 ring-rose-500/60 text-slate-900 dark:text-slate-100'
+      : overdueMinutes > 0
+      ? 'border-slate-200/80 dark:border-slate-700/80 ring-1 ring-amber-500/60 text-slate-900 dark:text-slate-100'
+      : 'border-slate-200/80 dark:border-slate-700/70 text-slate-900 dark:text-slate-100';
   }
   if (stato === 'completata') {
     return 'bg-emerald-50/95 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-800 text-emerald-900 dark:text-emerald-100';
@@ -246,21 +291,11 @@ export function UnifiedAgendaCalendar({
     else setInternalStaff(val);
   };
 
+  const toast = useToast();
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
   const [draggedRecord, setDraggedRecord] = useState<AgendaRecord | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const [isRescheduling, setIsRescheduling] = useState(false);
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
-
-  const showToast = (type: 'success' | 'error', text: string) => {
-    setToast({ type, text });
-  };
-
-  useEffect(() => {
-    if (!toast) return;
-    const t = window.setTimeout(() => setToast(null), 3200);
-    return () => window.clearTimeout(t);
-  }, [toast]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
@@ -439,15 +474,14 @@ export function UnifiedAgendaCalendar({
 
       if (res.success && res.data) {
         onRescheduleSuccess(res.data);
-        showToast(
-          'success',
+        toast.success(
           `Spostato alle ${String(targetHour).padStart(2, '0')}:${String(targetMinute).padStart(2, '0')}`
         );
       } else {
-        showToast('error', !res.success ? res.error : 'Impossibile spostare');
+        toast.error(!res.success ? res.error : 'Impossibile spostare');
       }
-    } catch {
-      showToast('error', 'Errore di rete durante lo spostamento');
+    } catch (err) {
+      toast.error(err, 'Errore di rete durante lo spostamento');
     } finally {
       setIsRescheduling(false);
       setDraggedRecord(null);
@@ -481,6 +515,8 @@ export function UnifiedAgendaCalendar({
     const client = getClientLabel(rec, cfg.labels.singular);
     const summary = getItemsSummary(rec);
     const quick = cfg.labels.quickAdvance[rec.stato as keyof typeof cfg.labels.quickAdvance];
+    const staffColor = rec.stato === 'cancellata' ? null : resolveStaffColor(rec, professionisti);
+    const staffBg = safeHexToRgba(staffColor, 0.14);
 
     return (
       <div
@@ -504,15 +540,27 @@ export function UnifiedAgendaCalendar({
           height: `${heightPx}px`,
           left: `calc(${leftPct}% + 2px)`,
           width: `calc(${widthPct}% - 4px)`,
+          ...(staffColor
+            ? {
+                borderLeftColor: staffColor,
+                borderLeftWidth: '4px',
+                backgroundColor: staffBg,
+              }
+            : {}),
         }}
-        className={`absolute z-10 rounded-xl border px-2 py-1.5 text-left shadow-xs transition-all cursor-pointer overflow-hidden flex flex-col justify-between group hover:z-20 hover:shadow-md ${getCardTone(
+        className={`absolute z-10 rounded-xl border px-2 py-1.5 text-left shadow-xs transition-all cursor-pointer overflow-hidden flex flex-col justify-between group hover:z-20 hover:shadow-md backdrop-blur-[1px] ${getCardTone(
           rec.stato,
-          overdueMin
+          overdueMin,
+          Boolean(staffColor)
         )}`}
       >
         <div className="min-w-0">
           <div className="flex items-center justify-between gap-1">
-            <span className="text-[10px] font-extrabold tabular-nums shrink-0 opacity-85">
+            <span className="inline-flex items-center gap-1 text-[10px] font-extrabold tabular-nums shrink-0 opacity-90">
+              <span
+                className={`w-1.5 h-1.5 rounded-full shrink-0 ${getStatusDotColor(rec.stato)}`}
+                title={cfg.labels.status[rec.stato as keyof typeof cfg.labels.status] || rec.stato}
+              />
               {timeLabel}
             </span>
             <div className="flex items-center gap-1 min-w-0">
@@ -522,7 +570,7 @@ export function UnifiedAgendaCalendar({
                 </span>
               )}
               {rec.totale !== null && rec.totale !== undefined && Number(rec.totale) > 0 && (
-                <span className="text-[10px] font-bold tabular-nums opacity-80 shrink-0">
+                <span className="text-[10px] font-bold tabular-nums opacity-85 shrink-0">
                   €{Number(rec.totale).toFixed(0)}
                 </span>
               )}
@@ -543,7 +591,7 @@ export function UnifiedAgendaCalendar({
               e.stopPropagation();
               onQuickAdvance(rec);
             }}
-            className="self-start mt-1 px-1.5 py-0.5 rounded-md bg-white/85 dark:bg-slate-900/80 border border-current/15 text-[9px] font-extrabold hover:bg-white transition-colors cursor-pointer"
+            className="self-start mt-1 px-1.5 py-0.5 rounded-md bg-white/90 dark:bg-slate-900/85 border border-slate-300/70 dark:border-slate-700 text-[9px] font-extrabold hover:bg-white transition-colors cursor-pointer"
           >
             {quick.label} →
           </button>
@@ -554,23 +602,6 @@ export function UnifiedAgendaCalendar({
 
   return (
     <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl shadow-xs overflow-hidden min-w-0">
-      {/* Toast feedback drag & drop */}
-      {toast && (
-        <div
-          className={`fixed bottom-20 sm:bottom-6 right-4 z-50 px-3.5 py-2.5 rounded-xl border shadow-lg text-xs font-bold flex items-center gap-2 ${
-            toast.type === 'success'
-              ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300'
-              : 'bg-rose-50 dark:bg-rose-950 border-rose-200 dark:border-rose-800 text-rose-700 dark:text-rose-300'
-          }`}
-        >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 shrink-0" />
-          ) : (
-            <XCircle className="w-4 h-4 shrink-0" />
-          )}
-          <span>{toast.text}</span>
-        </div>
-      )}
 
       {/* Header controlli calendario */}
       <div className="p-3 sm:p-4 border-b border-slate-200 dark:border-slate-800 space-y-3">

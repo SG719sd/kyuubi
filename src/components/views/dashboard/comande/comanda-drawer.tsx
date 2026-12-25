@@ -33,6 +33,7 @@ import type { AgendaRecord } from '@/server/repositories/agenda.repository';
 import ClientBookingsHistory from '@/components/views/dashboard/client-bookings-history';
 import { useRubricaSearch } from '@/components/views/dashboard/use-rubrica-search';
 import { CatalogItemPicker } from '@/components/views/dashboard/agenda/catalog-item-picker';
+import { useConfirm, useToast } from '@/components/ui/feedback-provider';
 
 interface Props {
   isOpen: boolean;
@@ -85,6 +86,8 @@ export default function ComandaDrawer({
   const actionLockRef = useRef(false);
   const quickLockRef = useRef(false);
   const isBusy = isSubmitting || isDeleting || isPending;
+  const toast = useToast();
+  const confirm = useConfirm();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   // Active Catalog Tab for adding items: 'piatto' | 'prodotto' | 'servizio'
@@ -565,7 +568,13 @@ export default function ComandaDrawer({
       return;
     }
     if (!initialData) return;
-    if (!confirm('Sei sicuro di voler cancellare questa comanda?')) return;
+    const confirmed = await confirm({
+      title: 'Eliminare questa comanda?',
+      message: `La comanda #${initialData.id} verrà rimossa dalla cucina e dallo storico attivo.`,
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!confirmed) return;
 
     actionLockRef.current = true;
     setIsDeleting(true);
@@ -574,12 +583,15 @@ export default function ComandaDrawer({
     try {
       const res = await deleteAgendaRecordAction('comandi', initialData.id, hubId, hubSlug);
       if (res.success) {
+        toast.success(`Comanda #${initialData.id} eliminata`);
         startTransition(() => {
           router.refresh();
           onClose();
         });
       } else {
-        setErrorMsg(res.error || 'Errore durante l\'eliminazione della comanda');
+        const msg = res.error || 'Errore durante l\'eliminazione della comanda';
+        setErrorMsg(msg);
+        toast.error(msg);
         actionLockRef.current = false;
         setIsDeleting(false);
       }

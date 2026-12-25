@@ -7,6 +7,7 @@ import {
   saveProfessionistaServizioAction,
   deleteProfessionistaServizioAction,
 } from '@/server/actions/professionisti-servizi.actions';
+import { useConfirm, useToast } from '@/components/ui/feedback-provider';
 
 export default function ServizioProfessionistaDrawer({
   isOpen,
@@ -29,6 +30,8 @@ export default function ServizioProfessionistaDrawer({
   const [isResetting, setIsResetting] = useState(false);
   const actionLockRef = useRef(false);
   const isBusy = isSubmitting || isResetting || isPending;
+  const toast = useToast();
+  const confirm = useConfirm();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const custom = servizio?.custom;
@@ -102,7 +105,13 @@ export default function ServizioProfessionistaDrawer({
 
   const handleReset = async () => {
     if (!custom?.id || actionLockRef.current) return;
-    if (!confirm('Vuoi ripristinare le impostazioni predefinite del servizio per questo professionista?')) return;
+    const confirmed = await confirm({
+      title: 'Ripristinare il listino base?',
+      message: 'Verranno rimosse prezzo e durata personalizzati per questo professionista.',
+      confirmLabel: 'Ripristina',
+      destructive: true,
+    });
+    if (!confirmed) return;
     actionLockRef.current = true;
     setIsResetting(true);
     setErrorMsg(null);
@@ -110,18 +119,22 @@ export default function ServizioProfessionistaDrawer({
     try {
       const res = await deleteProfessionistaServizioAction(custom.id, hubSlug);
       if (!res.success) {
-        setErrorMsg(res.error || 'Errore durante il ripristino');
+        const msg = res.error || 'Errore durante il ripristino';
+        setErrorMsg(msg);
+        toast.error(msg);
         actionLockRef.current = false;
         setIsResetting(false);
         return;
       }
 
+      toast.success('Impostazioni predefinite ripristinate');
       startTransition(() => {
         router.refresh();
         onClose();
       });
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Errore imprevisto durante il ripristino');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Errore imprevisto durante il ripristino');
+      toast.error(err, 'Errore imprevisto durante il ripristino');
       actionLockRef.current = false;
       setIsResetting(false);
     }

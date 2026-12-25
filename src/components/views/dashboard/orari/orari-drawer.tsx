@@ -8,6 +8,7 @@ import {
   updateOrarioAction,
   deleteOrarioAction,
 } from '@/server/actions/orari.actions';
+import { useConfirm, useToast } from '@/components/ui/feedback-provider';
 
 const GIORNI = [
   { val: 1, label: 'Lunedì' },
@@ -42,6 +43,8 @@ export default function OrarioDrawer({
   const [isDeleting, setIsDeleting] = useState(false);
   const actionLockRef = useRef(false);
   const isBusy = isSubmitting || isDeleting || isPending;
+  const toast = useToast();
+  const confirm = useConfirm();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [form, setForm] = useState({
@@ -138,7 +141,13 @@ export default function OrarioDrawer({
 
   const handleDelete = async () => {
     if (!initialData || actionLockRef.current) return;
-    if (!confirm('Vuoi davvero eliminare questo orario?')) return;
+    const confirmed = await confirm({
+      title: 'Eliminare questo orario?',
+      message: 'Questa fascia oraria non verrà più applicata al calendario dell’Hub.',
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!confirmed) return;
     actionLockRef.current = true;
     setIsDeleting(true);
     setErrorMsg(null);
@@ -146,18 +155,22 @@ export default function OrarioDrawer({
     try {
       const res = await deleteOrarioAction(initialData.id, hubSlug);
       if (!res.success) {
-        setErrorMsg(res.error || 'Errore durante l\'eliminazione');
+        const msg = res.error || 'Errore durante l\'eliminazione';
+        setErrorMsg(msg);
+        toast.error(msg);
         actionLockRef.current = false;
         setIsDeleting(false);
         return;
       }
 
+      toast.success('Orario eliminato');
       startTransition(() => {
         router.refresh();
         onClose();
       });
-    } catch (err: any) {
-      setErrorMsg(err?.message || 'Errore imprevisto durante l\'eliminazione');
+    } catch (err: unknown) {
+      setErrorMsg(err instanceof Error ? err.message : 'Errore imprevisto durante l\'eliminazione');
+      toast.error(err, 'Errore imprevisto durante l\'eliminazione');
       actionLockRef.current = false;
       setIsDeleting(false);
     }

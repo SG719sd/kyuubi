@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useTransition, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useTransition, useMemo, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import {
   X,
@@ -36,6 +36,7 @@ import type { AgendaRecord } from '@/server/repositories/agenda.repository';
 import ClientBookingsHistory from '@/components/views/dashboard/client-bookings-history';
 import { useRubricaSearch } from '@/components/views/dashboard/use-rubrica-search';
 import { CatalogItemPicker } from '@/components/views/dashboard/agenda/catalog-item-picker';
+import { useConfirm, useToast } from '@/components/ui/feedback-provider';
 
 interface Props {
   isOpen: boolean;
@@ -95,17 +96,9 @@ export default function PrenotazioneDrawer({
   const quickLockRef = useRef(false);
   const slotsLockRef = useRef(false);
   const isBusy = isSubmitting || isDeleting || isPending;
+  const toast = useToast();
+  const confirm = useConfirm();
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const getComputedDefaultTab = useCallback(() => {
-    if (initialItemType) return initialItemType;
-    if (mode === 'comanda') return 'piatto';
-    if (mode === 'carrello') return 'prodotto';
-    return servizi.length > 0 ? 'servizio' : piatti.length > 0 ? 'piatto' : 'prodotto';
-  }, [initialItemType, mode, servizi, piatti]);
-
-  // Active Catalog Tab for adding items: 'servizio' | 'piatto' | 'prodotto'
-  const [catalogTab, setCatalogTab] = useState<'servizio' | 'piatto' | 'prodotto'>(getComputedDefaultTab());
 
 
   // Form states
@@ -248,12 +241,6 @@ export default function PrenotazioneDrawer({
       setTimeStr(initialTime || '09:00');
       setItems([]);
       setManualTotalPrice(null);
-      setCatalogTab(getComputedDefaultTab());
-    }
-
-    if (initialData?.items && initialData.items.length > 0) {
-      const firstType = initialData.items[0].tipo as 'servizio' | 'piatto' | 'prodotto';
-      if (firstType) setCatalogTab(firstType);
     }
 
     setErrorMsg(null);
@@ -264,7 +251,7 @@ export default function PrenotazioneDrawer({
     slotsLockRef.current = false;
     setIsSubmitting(false);
     setIsDeleting(false);
-  }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, servizi, piatti, prodotti, mode, getComputedDefaultTab]);
+  }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, servizi, piatti, prodotti, mode]);
 
   // Filtro Servizi dedicati per l'operatore selezionato (Risoluzione Bug 2)
   const availableServizi = useMemo(() => {
@@ -720,7 +707,13 @@ export default function PrenotazioneDrawer({
       return;
     }
     if (!initialData) return;
-    if (!confirm('Sei sicuro di voler cancellare questa prenotazione?')) return;
+    const confirmed = await confirm({
+      title: 'Eliminare questa prenotazione?',
+      message: `La prenotazione #${initialData.id} verrà rimossa dall’agenda.`,
+      confirmLabel: 'Elimina',
+      destructive: true,
+    });
+    if (!confirmed) return;
 
     actionLockRef.current = true;
     setIsDeleting(true);
@@ -729,12 +722,15 @@ export default function PrenotazioneDrawer({
     try {
       const res = await deleteAgendaRecordAction('prenotazioni', initialData.id, hubId, hubSlug);
       if (res.success) {
+        toast.success(`Prenotazione #${initialData.id} eliminata`);
         startTransition(() => {
           router.refresh();
           onClose();
         });
       } else {
-        setErrorMsg(res.error || 'Errore durante l\'eliminazione');
+        const msg = res.error || 'Errore durante l\'eliminazione';
+        setErrorMsg(msg);
+        toast.error(msg);
         actionLockRef.current = false;
         setIsDeleting(false);
       }
@@ -1344,7 +1340,7 @@ export default function PrenotazioneDrawer({
                 <CatalogItemPicker
                   allowedKinds={['servizio']}
                   activeKind="servizio"
-                  onActiveKindChange={() => setCatalogTab('servizio')}
+                  onActiveKindChange={() => {}}
                   servizi={availableServizi}
                   prodotti={[]}
                   piatti={[]}
