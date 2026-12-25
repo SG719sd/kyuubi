@@ -166,7 +166,7 @@ export default function OrarioDrawer({
   const giornoSelezionatoLabel = GIORNI.find((g) => g.val === Number(form.giorno_settimana))?.label || '';
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-end overflow-hidden">
       {/* Backdrop */}
       <div 
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity" 
@@ -175,17 +175,18 @@ export default function OrarioDrawer({
         }} 
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
-        <div className="w-full sm:w-screen max-w-full sm:max-w-md bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800">
+      <div className="relative z-10 w-full max-w-full sm:max-w-md h-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800 overflow-x-hidden">
           
           {/* Header */}
-          <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/50">
-            <div>
-              <h2 className="font-bold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-2">
+          <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-950/50 shrink-0">
+            <div className="min-w-0">
+              <h2 className="font-bold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-2 truncate">
                 <Clock className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                {initialData ? `Modifica Orario - ${giornoSelezionatoLabel}` : `Configura Orario - ${giornoSelezionatoLabel}`}
+                <span className="truncate">
+                  {initialData ? `Modifica Orario - ${giornoSelezionatoLabel}` : `Configura Orario - ${giornoSelezionatoLabel}`}
+                </span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 {idProfessionista ? 'Orario specifico del professionista' : 'Orario di apertura generale dell\'Hub'}
               </p>
             </div>
@@ -200,7 +201,7 @@ export default function OrarioDrawer({
           </div>
 
           {/* Form Body */}
-          <form id="orario-form" onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto flex-1">
+          <form id="orario-form" onSubmit={handleSubmit} className="p-4 sm:p-6 space-y-5 overflow-y-auto overflow-x-hidden flex-1 min-w-0">
             {errorMsg && (
               <div className="p-3.5 text-xs bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 rounded-2xl font-medium">
                 {errorMsg}
@@ -304,20 +305,21 @@ export default function OrarioDrawer({
           </form>
 
           {/* Footer */}
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex items-center justify-between gap-2.5">
+          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
             {initialData ? (
               <button
                 type="button"
                 onClick={handleDelete}
                 disabled={isBusy}
+                aria-label="Elimina orario"
                 className="flex items-center gap-1.5 px-3 py-2 text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl text-xs font-semibold transition-all disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none shrink-0 cursor-pointer"
               >
                 <Trash2 className="w-3.5 h-3.5" />
-                <span className="hidden xs:inline">{isDeleting ? 'Eliminazione...' : 'Elimina'}</span>
+                <span className="hidden sm:inline">{isDeleting ? 'Eliminazione...' : 'Elimina'}</span>
               </button>
             ) : <div />}
 
-            <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end">
+            <div className="flex items-center gap-2 flex-1 sm:flex-initial justify-end min-w-0">
               <button
                 type="button"
                 onClick={onClose}
@@ -337,7 +339,6 @@ export default function OrarioDrawer({
             </div>
           </div>
 
-        </div>
       </div>
     </div>
   );

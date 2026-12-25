@@ -1,4 +1,4 @@
-import { createClient } from "@/utils/supabase/server";
+import { createAdminClient, createClient } from "@/utils/supabase/server";
 import { UserRow, TablesInsert, TablesUpdate } from "@/types";
 
 export class UserRepository {
@@ -66,6 +66,26 @@ export class UserRepository {
 
   static async upsert(userData: TablesInsert<"users">): Promise<UserRow> {
     const supabase = await createClient();
+
+    const { data, error } = await supabase
+      .from("users")
+      .upsert(userData as any, { onConflict: "id" })
+      .select()
+      .single();
+
+    if (error) {
+      throw new Error(`Errore salvataggio utente: ${error.message}`);
+    }
+
+    return data as UserRow;
+  }
+
+  /**
+   * Upsert server-side privilegiato usato durante la registrazione quando la conferma email
+   * lascia session === null (auth.uid() non ancora disponibile per le policy RLS).
+   */
+  static async upsertAsAdmin(userData: TablesInsert<"users">): Promise<UserRow> {
+    const supabase = createAdminClient() ?? (await createClient());
 
     const { data, error } = await supabase
       .from("users")

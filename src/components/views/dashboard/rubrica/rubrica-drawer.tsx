@@ -118,7 +118,7 @@ export default function RubricaDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-end overflow-hidden">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
@@ -127,8 +127,7 @@ export default function RubricaDrawer({
         }}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
-        <div className="w-full sm:w-screen max-w-full sm:max-w-lg bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800">
+      <div className="relative z-10 w-full max-w-full sm:max-w-lg h-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800 overflow-x-hidden">
           {/* Header */}
           <div className="p-4 sm:p-5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-3 shrink-0">
             <div className="flex justify-between items-center gap-3">
@@ -163,26 +162,26 @@ export default function RubricaDrawer({
                 <button
                   type="button"
                   onClick={() => setActiveTab('dati')}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] ${
+                  className={`flex-1 min-w-0 py-2 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] ${
                     activeTab === 'dati'
                       ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                       : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <User className="w-3.5 h-3.5" />
-                  <span>Dati Contatto</span>
+                  <User className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Dati Contatto</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActiveTab('storico')}
-                  className={`flex-1 py-2 px-3 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] ${
+                  className={`flex-1 min-w-0 py-2 px-2 sm:px-3 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer min-h-[40px] ${
                     activeTab === 'storico'
                       ? 'bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-2xs'
                       : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                   }`}
                 >
-                  <CalendarCheck className="w-3.5 h-3.5" />
-                  <span>Prenotazioni &amp; Ordini</span>
+                  <CalendarCheck className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Prenotazioni</span>
                 </button>
               </div>
             )}
@@ -203,7 +202,7 @@ export default function RubricaDrawer({
             <form
               id="rubrica-form"
               onSubmit={handleSubmit}
-              className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1"
+              className="p-4 sm:p-6 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-w-0"
             >
               {!isAdmin && (
                 <div className="p-3 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-300">
@@ -370,7 +369,6 @@ export default function RubricaDrawer({
               </button>
             )}
           </div>
-        </div>
       </div>
     </div>
   );

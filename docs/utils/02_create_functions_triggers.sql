@@ -64,14 +64,21 @@ create or replace trigger trg_prenotazioni_items_updated_at
     before update on public.prenotazioni_items
     for each row execute function public.handle_updated_at();
 
--- 3. Sincronizzazione automatica tra auth.users e public.users
+-- 3. Sincronizzazione automatica tra auth.users e public.users + consensi iniziali
 --    Supporta telefono opzionale alla registrazione (salva NULL se stringa vuota)
+--    e salva TOS/MARKETING + IP in public.consensi_autorizzazioni in modo idempotente
 create or replace function public.handle_auth_user_created()
 returns trigger
 language plpgsql
 security definer
 set search_path = public
 as $$
+declare
+    v_tos boolean;
+    v_marketing boolean;
+    v_version text;
+    v_ip text;
+    v_created_at timestamp with time zone;
 begin
     insert into public.users (id, email, nome, cognome, telefono)
     values (
@@ -87,6 +94,72 @@ begin
         nome = case when public.users.nome is null or public.users.nome = '' then excluded.nome else public.users.nome end,
         cognome = case when public.users.cognome is null or public.users.cognome = '' then excluded.cognome else public.users.cognome end,
         telefono = coalesce(excluded.telefono, public.users.telefono);
+
+    v_tos := lower(coalesce(new.raw_user_meta_data->>'tos_accettato', 'false')) = 'true';
+    v_marketing := lower(coalesce(new.raw_user_meta_data->>'marketing_accettato', 'false')) = 'true';
+    v_version := left(coalesce(nullif(trim(new.raw_user_meta_data->>'tos_versione'), ''), 'v1.0'), 20);
+    v_ip := left(coalesce(nullif(trim(new.raw_user_meta_data->>'consent_ip'), ''), 'unknown'), 45);
+    v_created_at := coalesce(
+        case
+            when (new.raw_user_meta_data->>'consent_at') ~ '^\d{4}-\d{2}-\d{2}T'
+                then (new.raw_user_meta_data->>'consent_at')::timestamptz
+            else null
+        end,
+        current_timestamp
+    );
+
+    if v_tos and not exists (
+        select 1
+        from public.consensi_autorizzazioni c
+        where c.id_user = new.id
+          and c.id_hub is null
+          and c.tipo_consenso = 'TOS'
+    ) then
+        insert into public.consensi_autorizzazioni (
+            id_user,
+            id_hub,
+            tipo_consenso,
+            versione_policy,
+            stato,
+            ip_address,
+            created_at
+        ) values (
+            new.id,
+            null,
+            'TOS',
+            v_version,
+            'ACCETTATO',
+            v_ip,
+            v_created_at
+        );
+    end if;
+
+    if v_marketing and not exists (
+        select 1
+        from public.consensi_autorizzazioni c
+        where c.id_user = new.id
+          and c.id_hub is null
+          and c.tipo_consenso = 'MARKETING'
+    ) then
+        insert into public.consensi_autorizzazioni (
+            id_user,
+            id_hub,
+            tipo_consenso,
+            versione_policy,
+            stato,
+            ip_address,
+            created_at
+        ) values (
+            new.id,
+            null,
+            'MARKETING',
+            v_version,
+            'ACCETTATO',
+            v_ip,
+            v_created_at
+        );
+    end if;
+
     return new;
 end;
 $$;

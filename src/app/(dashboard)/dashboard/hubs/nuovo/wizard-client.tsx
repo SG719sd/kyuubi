@@ -126,9 +126,9 @@ export function WizardClient() {
   }
 
   return (
-    <div className="max-w-3xl mx-auto space-y-8">
+    <div className="max-w-3xl mx-auto space-y-6 sm:space-y-8 overflow-x-hidden">
       {/* INDICATORE STEPS (6 STEP TOTALI) */}
-      <div className="grid grid-cols-6 gap-2">
+      <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
         {[
           { num: 1, label: 'Generali', icon: Building2 },
           { num: 2, label: 'Branding', icon: Paintbrush },
@@ -168,7 +168,7 @@ export function WizardClient() {
       )}
 
       {/* CARD CONTENT */}
-      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 md:p-8 shadow-sm">
+      <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 md:p-8 shadow-sm overflow-hidden">
         
         {/* STEP 1: GENERALI & LOGO */}
         {step === 1 && (
@@ -229,7 +229,7 @@ export function WizardClient() {
                 Logo Hub (Convertito in WebP)
               </label>
 
-              <div className="flex items-center gap-4 p-4 border border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50 dark:bg-slate-950">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4 p-4 border border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50 dark:bg-slate-950 min-w-0">
                 <div className="relative w-20 h-20 rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center shrink-0 overflow-hidden border border-slate-300 dark:border-slate-700">
                   {formData.logo_url ? (
                     <>
@@ -257,7 +257,7 @@ export function WizardClient() {
                   )}
                 </div>
 
-                <div className="flex-1 space-y-2">
+                <div className="flex-1 min-w-0 w-full space-y-2">
                   <label className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-500 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-all">
                     <Upload className="w-4 h-4 text-sky-500" />
                     <span>{compressingLogo ? 'Ottimizzazione in corso...' : 'Seleziona Logo'}</span>
@@ -269,8 +269,8 @@ export function WizardClient() {
                       className="hidden"
                     />
                   </label>
-                  <p className="text-[11px] text-slate-500">
-                    Verrà salvato nel bucket: <code className="text-slate-600 dark:text-slate-400">hubs_media/{'{vero_id_hub}'}/logo/logo.webp</code>
+                  <p className="text-[11px] text-slate-500 break-words">
+                    Verrà salvato nel bucket: <code className="text-slate-600 dark:text-slate-400 break-all">hubs_media/{'{vero_id_hub}'}/logo/logo.webp</code>
                   </p>
                 </div>
               </div>
@@ -281,7 +281,7 @@ export function WizardClient() {
         {/* STEP 2: BRANDING, CATEGORIA & MODULI (NUOVO) */}
         {step === 2 && (
           <div className="space-y-6">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-1">
               <h2 className="text-lg font-black text-slate-900 dark:text-white">2. Stile & Moduli Abilitati</h2>
               <span className="text-xs font-bold text-slate-400">(Opzionale - Saltabile)</span>
             </div>
@@ -418,7 +418,7 @@ export function WizardClient() {
         {/* STEP 3: DETTAGLI ATTIVITÀ */}
         {step === 3 && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-1">
               <h2 className="text-lg font-black text-slate-900 dark:text-white">3. Dettagli Attività</h2>
               <span className="text-xs font-bold text-slate-400">(Opzionale - Saltabile)</span>
             </div>
@@ -473,7 +473,7 @@ export function WizardClient() {
         {/* STEP 4: FATTURAZIONE */}
         {step === 4 && (
           <div className="space-y-4">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-1">
               <h2 className="text-lg font-black text-slate-900 dark:text-white">4. Dati di Fatturazione</h2>
               <span className="text-xs font-bold text-slate-400">(Opzionale - Saltabile)</span>
             </div>
@@ -545,7 +545,7 @@ export function WizardClient() {
 
             <div className="space-y-4 text-xs">
               {/* BRAND & LOGO */}
-              <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 flex items-center gap-4">
+              <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center gap-4 min-w-0">
                 {formData.logo_url ? (
                   <div className="relative w-14 h-14 rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 shrink-0 shadow-sm">
                     <Image
@@ -562,10 +562,10 @@ export function WizardClient() {
                     NO LOGO
                   </div>
                 )}
-                <div className="space-y-1">
-                  <h3 className="text-sm font-black text-slate-900 dark:text-white">{formData.nome || 'Nessun Nome'}</h3>
-                  <p className="font-mono text-[11px] text-sky-600 dark:text-sky-400">/{formData.slug}</p>
-                  <p className="text-slate-500">{formData.email} {formData.telefono && `• ${formData.telefono}`}</p>
+                <div className="space-y-1 min-w-0 w-full">
+                  <h3 className="text-sm font-black text-slate-900 dark:text-white break-words">{formData.nome || 'Nessun Nome'}</h3>
+                  <p className="font-mono text-[11px] text-sky-600 dark:text-sky-400 break-all">/{formData.slug}</p>
+                  <p className="text-slate-500 break-all">{formData.email} {formData.telefono && `• ${formData.telefono}`}</p>
                 </div>
               </div>
 
@@ -574,7 +574,7 @@ export function WizardClient() {
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
                   Configurazione & Design
                 </span>
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Categoria</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">
@@ -637,13 +637,13 @@ export function WizardClient() {
         )}
 
         {/* PULSANTI DI NAVIGAZIONE */}
-        <div className="pt-6 flex justify-between items-center border-t border-slate-100 dark:border-slate-800">
+        <div className="pt-6 flex flex-wrap justify-between items-center gap-3 border-t border-slate-100 dark:border-slate-800">
           {step > 1 ? (
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
               disabled={loading || compressingLogo}
-              className="px-4 py-2 bg-slate-100 dark:bg-slate-800 text-xs font-bold rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+              className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-xs font-bold rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <ArrowLeft className="w-4 h-4" /> Indietro
             </button>
@@ -663,7 +663,7 @@ export function WizardClient() {
               type="button"
               onClick={handleSubmit}
               disabled={loading || compressingLogo}
-              className="px-6 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-sky-500/20"
+              className="w-full sm:w-auto justify-center px-6 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-sky-500/20"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
               <span>{loading ? 'CREAZIONE IN CORSO...' : 'CONFERMA E CREA HUB'}</span>

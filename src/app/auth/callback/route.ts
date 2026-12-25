@@ -2,6 +2,8 @@ import { createServerClient } from '@supabase/ssr';
 import { type EmailOtpType } from '@supabase/supabase-js';
 import { NextResponse, type NextRequest } from 'next/server';
 import { Database } from '@/types/database.types';
+import { extractClientIp } from '@/server/auth/request-ip';
+import { ConsensiService } from '@/server/services/consensi.service';
 
 const FALLBACK_SUPABASE_URL = 'https://placeholder.supabase.co';
 const FALLBACK_SUPABASE_KEY = 'placeholder-anon-key';
@@ -125,20 +127,38 @@ export async function GET(request: NextRequest) {
     },
   });
 
+  const fallbackIp = extractClientIp(request.headers);
+
   if (tokenHash && typeParam && VALID_OTP_TYPES.has(typeParam as EmailOtpType)) {
-    const { error } = await supabase.auth.verifyOtp({
+    const { data, error } = await supabase.auth.verifyOtp({
       type: typeParam as EmailOtpType,
       token_hash: tokenHash,
     });
 
     if (!error) {
+      if (data.user) {
+        try {
+          await ConsensiService.ensureInitialConsentsFromUser(data.user, fallbackIp, supabase);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error('❌ ERRORE backfill consensi verifyOtp:', msg);
+        }
+      }
       return redirectToSuccess;
     }
     console.error('❌ ERRORE verifyOtp callback:', error.message);
   } else if (code) {
-    const { error } = await supabase.auth.exchangeCodeForSession(code);
+    const { data, error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
+      if (data.user) {
+        try {
+          await ConsensiService.ensureInitialConsentsFromUser(data.user, fallbackIp, supabase);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error('❌ ERRORE backfill consensi exchangeCodeForSession:', msg);
+        }
+      }
       return redirectToSuccess;
     }
     console.error('❌ ERRORE exchangeCodeForSession callback:', error.message);

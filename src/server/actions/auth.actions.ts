@@ -2,6 +2,7 @@
 
 import { z } from 'zod';
 import { AuthOrchestrator } from '../orchestrators/auth.orchestrator';
+import { extractClientIp } from '../auth/request-ip';
 import { ActionResponse } from '@/types';
 import { redirect } from 'next/navigation';
 import { cookies, headers } from 'next/headers';
@@ -39,7 +40,9 @@ export async function loginAction(formData: FormData): Promise<ActionResponse> {
   }
 
   try {
-    await AuthOrchestrator.login(parsed.data.email, parsed.data.password);
+    const headersList = await headers();
+    const ipAddress = extractClientIp(headersList);
+    await AuthOrchestrator.login(parsed.data.email, parsed.data.password, ipAddress);
   } catch (err: any) {
     return { success: false, error: err.message };
   }
@@ -70,15 +73,9 @@ export async function registerAction(formData: FormData): Promise<ActionResponse
     };
   }
 
-  // Estrazione dell'IP Address reale dagli header HTTP
+  // Estrazione e validazione dell'IP Address reale dagli header HTTP
   const headersList = await headers();
-  const forwardedFor = headersList.get('x-forwarded-for');
-  const realIp = headersList.get('x-real-ip');
-
-  // Se ci sono più IP in x-forwarded-for, prendiamo il primo (quello del client originale)
-  const ipAddress = forwardedFor
-    ? forwardedFor.split(',')[0].trim()
-    : (realIp || '127.0.0.1');
+  const ipAddress = extractClientIp(headersList);
 
   try {
     const origin = await getSafeOrigin();

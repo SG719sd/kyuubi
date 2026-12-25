@@ -248,7 +248,7 @@ export default function ProdottoDrawer({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex justify-end overflow-hidden">
       {/* Backdrop */}
       <div
         className="fixed inset-0 bg-slate-900/60 backdrop-blur-xs transition-opacity"
@@ -257,16 +257,15 @@ export default function ProdottoDrawer({
         }}
       />
 
-      <div className="fixed inset-y-0 right-0 max-w-full flex sm:pl-10">
-        <div className="w-full sm:w-screen max-w-full sm:max-w-xl bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800">
+      <div className="relative z-10 w-full max-w-full sm:max-w-xl h-full bg-white dark:bg-slate-900 shadow-2xl flex flex-col justify-between border-l border-slate-200 dark:border-slate-800 overflow-x-hidden">
           {/* Header */}
-          <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center bg-slate-50/50 dark:bg-slate-950/50">
-            <div>
-              <h2 className="font-bold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-2">
+          <div className="p-4 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex justify-between items-center gap-3 bg-slate-50/50 dark:bg-slate-950/50 shrink-0">
+            <div className="min-w-0">
+              <h2 className="font-bold text-slate-900 dark:text-white text-base tracking-tight flex items-center gap-2 truncate">
                 <Package className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
-                {initialData ? "Modifica Prodotto" : "Nuovo Prodotto"}
+                <span className="truncate">{initialData ? "Modifica Prodotto" : "Nuovo Prodotto"}</span>
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5 truncate">
                 Gestisci dettagli, prezzi, scorte e immagine.
               </p>
             </div>
@@ -284,7 +283,7 @@ export default function ProdottoDrawer({
           <form
             id="prodotto-form"
             onSubmit={handleSubmit}
-            className="p-4 sm:p-6 space-y-4 overflow-y-auto flex-1"
+            className="p-4 sm:p-6 space-y-4 overflow-y-auto overflow-x-hidden flex-1 min-w-0"
           >
             {errorMsg && (
               <div className="p-3.5 text-xs bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900/60 text-rose-700 dark:text-rose-400 rounded-2xl font-medium">
@@ -293,11 +292,11 @@ export default function ProdottoDrawer({
             )}
 
             {/* Immagine Preview & Upload */}
-            <div className="p-4 bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 rounded-2xl">
+            <div className="p-3.5 sm:p-4 bg-slate-50 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 rounded-2xl overflow-hidden">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
                 Immagine Prodotto
               </label>
-              <div className="flex items-center gap-4">
+              <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 min-w-0">
                 <div className="w-16 h-16 rounded-2xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 overflow-hidden flex items-center justify-center shrink-0 relative group">
                   <ImageFallback
                     src={imagePreview}
@@ -321,12 +320,12 @@ export default function ProdottoDrawer({
                     </button>
                   )}
                 </div>
-                <div className="flex-1">
+                <div className="flex-1 min-w-0 w-full">
                   <input
                     type="file"
                     accept="image/*"
                     onChange={handleImageChange}
-                    className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950/60 dark:file:text-indigo-400 hover:file:bg-indigo-100 dark:hover:file:bg-indigo-900/60 cursor-pointer transition-all"
+                    className="w-full max-w-full text-xs text-slate-500 dark:text-slate-400 file:mr-2 sm:file:mr-3 file:py-2 file:px-3 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 file:text-indigo-700 dark:file:bg-indigo-950/60 dark:file:text-indigo-400 hover:file:bg-indigo-100 dark:hover:file:bg-indigo-900/60 cursor-pointer transition-all"
                   />
                   <p className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
                     Verrà convertita in formato WebP automaticamente.
@@ -351,7 +350,7 @@ export default function ProdottoDrawer({
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   SKU
@@ -382,7 +381,7 @@ export default function ProdottoDrawer({
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Brand
@@ -426,7 +425,7 @@ export default function ProdottoDrawer({
             </div>
 
             {/* Prezzi */}
-            <div className="grid grid-cols-4 gap-2 bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-950/50 p-3.5 rounded-2xl border border-slate-200/80 dark:border-slate-800">
               <div>
                 <label className="block text-[10px] font-medium text-slate-500 dark:text-slate-400 mb-1">
                   Prezzo Nuovo (€)
@@ -498,7 +497,7 @@ export default function ProdottoDrawer({
             </div>
 
             {/* Magazzino */}
-            <div className="grid grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Q.tà Nuovo
@@ -549,7 +548,7 @@ export default function ProdottoDrawer({
               </div>
             </div>
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
                   Posizione Magazzino
@@ -670,7 +669,7 @@ export default function ProdottoDrawer({
           </form>
 
           {/* Footer Actions */}
-          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex items-center justify-end gap-2.5">
+          <div className="p-4 border-t border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 flex items-center justify-end gap-2.5 shrink-0">
             <button
               type="button"
               onClick={onClose}
@@ -688,7 +687,6 @@ export default function ProdottoDrawer({
               {isBusy ? "Salvataggio..." : "Salva Prodotto"}
             </button>
           </div>
-        </div>
       </div>
     </div>
   );

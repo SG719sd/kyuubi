@@ -201,7 +201,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 overflow-x-hidden">
       {/* Visual Badge per non-admin */}
       {!isAdmin && (
         <div className="flex items-center gap-3 p-4 rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-700 dark:text-amber-400 text-xs md:text-sm">
@@ -292,7 +292,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
           onSubmit={handleSaveGeneral}
           className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
         >
-          <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+          <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Informazioni dell'Hub
             </h2>
@@ -302,7 +302,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
             </p>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div>
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
@@ -475,7 +475,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                className="w-full sm:w-auto justify-center flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -495,7 +495,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
           onSubmit={handleSaveBilling}
           className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
         >
-          <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+          <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Dati di Fatturazione
             </h2>
@@ -505,7 +505,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
             </p>
           </div>
 
-          <div className="p-6 space-y-6">
+          <div className="p-4 sm:p-6 space-y-6">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="md:col-span-2">
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
@@ -608,7 +608,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                className="w-full sm:w-auto justify-center flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
@@ -630,7 +630,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
           onSubmit={handleSaveStyleSettings}
           className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 shadow-xs overflow-hidden"
         >
-          <div className="p-6 border-b border-slate-100 dark:border-slate-800">
+          <div className="p-4 sm:p-6 border-b border-slate-100 dark:border-slate-800">
             <h2 className="text-base font-bold text-slate-900 dark:text-white">
               Impostazioni & Stile
             </h2>
@@ -639,7 +639,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
             </p>
           </div>
 
-          <div className="p-6 space-y-8">
+          <div className="p-4 sm:p-6 space-y-8">
             {/* Sezione Booleani (Moduli Abilitati) */}
             <div>
               <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
@@ -904,7 +904,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
               <button
                 type="submit"
                 disabled={loading}
-                className="flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
+                className="w-full sm:w-auto justify-center flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-xs disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
               >
                 {loading ? (
                   <Loader2 className="w-4 h-4 animate-spin" />
