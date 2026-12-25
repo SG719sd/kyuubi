@@ -9,6 +9,8 @@ import { getHubStoragePath } from "@/types/storage-paths";
 import { CreateHubWizardDTO, HubRow, TablesInsert } from "@/types";
 import { createHubWizardSchema } from "@/lib/validations/hub-info";
 import { isSafeHttpUrl } from "@/lib/validations/url";
+import { sanitizeStoredIp } from "../auth/request-ip";
+import { createClient } from "@/utils/supabase/server";
 
 const ALLOWED_LOGO_MIMES: Record<string, string> = {
   "image/webp": "webp",
@@ -16,7 +18,7 @@ const ALLOWED_LOGO_MIMES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/gif": "gif",
 };
-const MAX_LOGO_BYTES = 3 * 1024 * 1024; // 3 MB
+const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export class CreateHubOrchestrator {
   static async execute(
@@ -116,54 +118,66 @@ export class CreateHubOrchestrator {
       console.warn("Nota inserimento professionista titolare (già creato da trigger DB):", err?.message);
     }
 
-    // 4. Inserimento Billing Info (se compilato almeno un campo)
-    const hasBilling =
-      dto.ragione_sociale ||
-      dto.partita_iva ||
-      dto.codice_fiscale ||
-      dto.sdi_code ||
-      dto.pec ||
-      dto.indirizzo_fatturazione;
+    const safeIp = sanitizeStoredIp(dto.userIp);
 
-    if (hasBilling) {
-      await HubBillingRepository.create({
-        hub_id: hub.id,
-        ragione_sociale: dto.ragione_sociale || null,
-        partita_iva: dto.partita_iva || null,
-        codice_fiscale: dto.codice_fiscale || null,
-        sdi_code: dto.sdi_code || null,
-        pec: dto.pec || null,
-        indirizzo_fatturazione: dto.indirizzo_fatturazione || null,
-      });
-    }
+    // 4. Inserimento Billing Info & Consensi con rollback di sicurezza in caso di errore
+    try {
+      const hasBilling =
+        dto.ragione_sociale ||
+        dto.partita_iva ||
+        dto.codice_fiscale ||
+        dto.sdi_code ||
+        dto.pec ||
+        dto.indirizzo_fatturazione;
 
-    // 5. Registrazione dei Consensi Privacy & Termini (Batch insert)
-    const consensiToInsert: TablesInsert<"consensi_autorizzazioni">[] = [];
+      if (hasBilling) {
+        await HubBillingRepository.create({
+          hub_id: hub.id,
+          ragione_sociale: dto.ragione_sociale || null,
+          partita_iva: dto.partita_iva || null,
+          codice_fiscale: dto.codice_fiscale || null,
+          sdi_code: dto.sdi_code || null,
+          pec: dto.pec || null,
+          indirizzo_fatturazione: dto.indirizzo_fatturazione || null,
+        });
+      }
 
-    if (dto.accettaTermini) {
-      consensiToInsert.push({
-        id_user: dto.userId,
-        id_hub: hub.id,
-        tipo_consenso: "TERMINI_E_CONDIZIONI",
-        versione_policy: "v1.0",
-        stato: "ACCETTATO",
-        ip_address: dto.userIp,
-      });
-    }
+      const consensiToInsert: TablesInsert<"consensi_autorizzazioni">[] = [];
 
-    if (dto.accettaPrivacy) {
-      consensiToInsert.push({
-        id_user: dto.userId,
-        id_hub: hub.id,
-        tipo_consenso: "PRIVACY_POLICY",
-        versione_policy: "v1.0",
-        stato: "ACCETTATO",
-        ip_address: dto.userIp,
-      });
-    }
+      if (dto.accettaTermini) {
+        consensiToInsert.push({
+          id_user: dto.userId,
+          id_hub: hub.id,
+          tipo_consenso: "TERMINI_E_CONDIZIONI",
+          versione_policy: "v1.0",
+          stato: "ACCETTATO",
+          ip_address: safeIp,
+        });
+      }
 
-    if (consensiToInsert.length > 0) {
-      await ConsensiRepository.createMany(consensiToInsert);
+      if (dto.accettaPrivacy) {
+        consensiToInsert.push({
+          id_user: dto.userId,
+          id_hub: hub.id,
+          tipo_consenso: "PRIVACY_POLICY",
+          versione_policy: "v1.0",
+          stato: "ACCETTATO",
+          ip_address: safeIp,
+        });
+      }
+
+      if (consensiToInsert.length > 0) {
+        await ConsensiRepository.createMany(consensiToInsert);
+      }
+    } catch (postInsertError) {
+      // Evita Hub "fantasma" se fatturazione o consensi falliscono dopo la creazione dell'Hub
+      try {
+        const supabase = await createClient();
+        await supabase.from("hubs").delete().eq("id", hub.id).eq("id_user", dto.userId);
+      } catch (rollbackErr) {
+        console.warn("Rollback Hub fallito dopo errore post-creazione:", rollbackErr);
+      }
+      throw postInsertError;
     }
 
     return hub;

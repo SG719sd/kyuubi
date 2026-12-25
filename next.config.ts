@@ -28,6 +28,11 @@ if (supabaseHostname && !supabaseHostname.endsWith('.supabase.co')) {
 
 const nextConfig: NextConfig = {
   output: process.env.VERCEL ? undefined : 'standalone',
+  experimental: {
+    serverActions: {
+      bodySizeLimit: '2mb',
+    },
+  },
   images: {
     formats: ['image/avif', 'image/webp'],
     remotePatterns,

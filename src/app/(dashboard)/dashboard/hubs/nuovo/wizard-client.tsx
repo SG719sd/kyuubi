@@ -5,7 +5,8 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createHubWizardAction } from '@/server/actions/hub.actions';
 import { CreateHubWizardDTO } from '@/types';
-import { compressAndConvertToWebP } from '@/lib/image-optimizer';
+import { compressAndConvertToWebP, MAX_INLINE_LOGO_BYTES } from '@/lib/image-optimizer';
+import { useToast } from '@/components/ui/feedback-provider';
 import { 
   Building2, 
   Paintbrush,
@@ -56,6 +57,7 @@ const INITIAL_FORM: CreateHubWizardDTO = {
 
 export function WizardClient() {
   const router = useRouter();
+  const toast = useToast();
 
   const [step, setStep] = useState<number>(1);
   const [formData, setFormData] = useState<CreateHubWizardDTO>(INITIAL_FORM);
@@ -64,11 +66,19 @@ export function WizardClient() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const submitLockRef = useRef(false);
 
+  const normalizeSlug = (value: string) =>
+    value
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
   const updateField = (field: keyof CreateHubWizardDTO, value: any) => {
     setFormData((prev) => {
       const updated = { ...prev, [field]: value };
-      if (field === 'nome' && (!prev.slug || prev.slug === prev.nome.toLowerCase().replace(/\s+/g, '-'))) {
-        updated.slug = value.toLowerCase().replace(/[^a-z0-9]/g, '-').replace(/-+/g, '-');
+      if (field === 'nome' && (!prev.slug || prev.slug === normalizeSlug(prev.nome))) {
+        updated.slug = normalizeSlug(String(value));
       }
       return updated;
     });
@@ -82,7 +92,13 @@ export function WizardClient() {
     setErrorMsg(null);
 
     try {
-      const webpBlob = await compressAndConvertToWebP(file, 800, 800, 0.82);
+      const webpBlob = await compressAndConvertToWebP(
+        file,
+        800,
+        800,
+        0.82,
+        MAX_INLINE_LOGO_BYTES
+      );
 
       const reader = new FileReader();
       reader.readAsDataURL(webpBlob);
@@ -107,19 +123,33 @@ export function WizardClient() {
     setErrorMsg(null);
 
     try {
-      const res = await createHubWizardAction(formData);
+      const rawSite = (formData.sito_web || '').trim();
+      const normalizedSite =
+        rawSite && !/^https?:\/\//i.test(rawSite) ? `https://${rawSite}` : rawSite;
+      const payload: CreateHubWizardDTO = {
+        ...formData,
+        slug: normalizeSlug(formData.slug),
+        sito_web: normalizedSite,
+      };
+
+      const res = await createHubWizardAction(payload);
 
       if (!res.success || !res.data || !res.data.slug) {
-        setErrorMsg(res.error || 'Errore imprevisto durante la creazione.');
+        const msg = res.error || 'Errore imprevisto durante la creazione.';
+        setErrorMsg(msg);
+        toast.error(msg);
         submitLockRef.current = false;
         setLoading(false);
         return;
       }
 
+      toast.success('Hub creato con successo!');
       router.push(`/dashboard/hubs/${res.data.slug}`);
       router.refresh();
-    } catch {
-      setErrorMsg('Errore imprevisto durante la creazione.');
+    } catch (err) {
+      const msg = 'Errore imprevisto durante la creazione.';
+      setErrorMsg(msg);
+      toast.error(err, msg);
       submitLockRef.current = false;
       setLoading(false);
     }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { StorageService } from '@/server/services/storage.service';
 import { requireHubAdmin } from '@/server/auth/guards';
 
-const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024; // 5 MB
+const MAX_FILE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 const ALLOWED_IMAGE_MIMES = new Set([
   'image/webp',
   'image/png',
@@ -128,7 +128,7 @@ export async function uploadMediaAction(formData: FormData): Promise<{
     if (file.size <= 0 || file.size > MAX_FILE_SIZE_BYTES) {
       return {
         success: false,
-        error: 'Dimensione file non valida (massimo 5 MB consentiti).',
+        error: 'Dimensione file non valida (massimo 2 MB consentiti).',
       };
     }
 

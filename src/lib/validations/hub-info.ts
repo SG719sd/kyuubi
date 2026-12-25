@@ -49,7 +49,11 @@ export const createHubWizardSchema = updateHubGeneralSchema
     has_services: z.boolean().optional(),
     has_booking: z.boolean().optional(),
     is_visible: z.boolean().optional(),
-    logo_url: z.string().max(4_500_000).nullable().optional(),
+    logo_url: z
+      .string()
+      .max(2_000_000, 'Il logo supera la dimensione massima consentita (2 MB).')
+      .nullable()
+      .optional(),
     accettaTermini: z.boolean().refine((v) => v === true, 'Devi accettare i Termini di Servizio'),
     accettaPrivacy: z.boolean().refine((v) => v === true, 'Devi accettare la Privacy Policy'),
   });
