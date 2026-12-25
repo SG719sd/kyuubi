@@ -4,6 +4,8 @@ Questa cartella raccoglie, **in ordine di pagina**, tutte le azioni disponibili 
 
 Ogni documento funziona sia come **elenco completo delle azioni** sia come **guida pratica passo-passo**.
 
+> Cerchi prima una panoramica completa su **cosa fa Kyuubi Engine** e una **guida rapida** per iniziare subito? Leggi [`../GUIDA_KYUUBI_ENGINE.md`](../GUIDA_KYUUBI_ENGINE.md).
+
 ---
 
 ## Ordine delle pagine (allineato alla panoramica `i-tonsori`)
