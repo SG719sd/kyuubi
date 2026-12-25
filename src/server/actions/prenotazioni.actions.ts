@@ -37,6 +37,8 @@ export async function syncPrenotazioniAction(
   options?: {
     knownSignature?: string | null;
     fullHistory?: boolean;
+    windowStart?: string | null;
+    windowEnd?: string | null;
   }
 ) {
   try {

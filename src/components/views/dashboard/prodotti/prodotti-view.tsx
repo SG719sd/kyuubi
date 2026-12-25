@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 
 const ProdottoDrawer = dynamic(() => import('./prodotto-drawer'), {
   ssr: false,
@@ -49,6 +50,8 @@ export default function ProdottiView({
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [groupBy, setGroupBy] = useState<GroupByMode>('none');
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   // Drawer
   const [selectedProdotto, setSelectedProdotto] = useState<ProdottoItem | null>(null);
@@ -112,12 +115,24 @@ export default function ProdottiView({
     });
   }, [prodotti, search, selectedCategoria, selectedBrand, stockFilter, statusFilter]);
 
-  // Raggruppamento Dinamico (Categoria o Brand)
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedCategoria, selectedBrand, stockFilter, statusFilter, groupBy]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProdotti.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedProdotti = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredProdotti.slice(start, start + pageSize);
+  }, [filteredProdotti, safePage, pageSize]);
+
+  // Raggruppamento Dinamico applicato agli elementi della pagina corrente
   const groupedProdotti = useMemo(() => {
     if (groupBy === 'none') return null;
     const map = new Map<string, ProdottoItem[]>();
 
-    filteredProdotti.forEach((p) => {
+    paginatedProdotti.forEach((p) => {
       let key = 'Senza Categoria';
       if (groupBy === 'categoria') key = p.categoria?.trim() || 'Senza Categoria';
       if (groupBy === 'brand') key = p.brand?.trim() || 'Senza Brand';
@@ -127,7 +142,7 @@ export default function ProdottiView({
     });
 
     return Array.from(map.entries());
-  }, [filteredProdotti, groupBy]);
+  }, [paginatedProdotti, groupBy]);
 
   const hasActiveFilters = search !== '' || selectedCategoria !== 'all' || selectedBrand !== 'all' || stockFilter !== 'all' || statusFilter !== 'all';
 
@@ -331,8 +346,22 @@ export default function ProdottiView({
           ))}
         </div>
       ) : (
-        <RenderProdottiList items={filteredProdotti} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
+        <RenderProdottiList items={paginatedProdotti} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
       )}
+
+      <PaginationBar
+        totalItems={filteredProdotti.length}
+        currentPage={safePage}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+        pageSizeOptions={[12, 24, 48]}
+        itemLabel="prodotti"
+        accentColor="indigo"
+      />
 
       {filteredProdotti.length === 0 && (
         <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs space-y-2">

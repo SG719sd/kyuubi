@@ -1,10 +1,12 @@
 import { notFound } from 'next/navigation';
 import { getHubContext } from '@/server/auth/context';
-import { PrenotazioniService } from '@/server/services/prenotazioni.service';
+import { AgendaService } from '@/server/services/agenda.service';
+import { OrariService } from '@/server/services/orari.service';
 import { ProfessionistiService } from '@/server/services/professionisti.service';
 import { ProfessionistiServiziService } from '@/server/services/professionisti-servizi.service';
 import { RubricaService } from '@/server/services/rubrica.service';
 import { ServiziService } from '@/server/services/servizi.service';
+import { parseAgendaUrlParams } from '@/lib/agenda/agenda-hours';
 import PrenotazioniView from '@/components/views/dashboard/prenotazioni/prenotazioni-view';
 import BackButton from '@/components/layout/back-button';
 import HubPageWrapper from '@/components/layout/wrapper/HubPageWrapper';
@@ -13,23 +15,29 @@ export const dynamic = 'force-dynamic';
 
 export default async function PrenotazioniPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slugHub: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { slugHub } = await params;
+  const [{ slugHub }, rawSearchParams] = await Promise.all([params, searchParams]);
   const ctx = await getHubContext(slugHub);
 
   if (!ctx) notFound();
 
-  // Caricamento dati parallelo tramite Services (proiezioni leggere + finestra operativa)
+  const initialUrlState = parseAgendaUrlParams(rawSearchParams);
+
+  // Caricamento parallelo dedicato alla tabella `prenotazioni` (solo servizi) + orari apertura Hub
   const [
-    prenotazioniWindow,
+    agendaWindow,
+    orari,
     professionisti,
     professionistiServizi,
     clienti,
     servizi,
   ] = await Promise.all([
-    PrenotazioniService.listPrenotazioniWindow(ctx.hubId),
+    AgendaService.listWindow('prenotazioni', ctx.hubId),
+    OrariService.listOrari(ctx.hubId),
     ProfessionistiService.listProfessionistiCompact(ctx.hubId),
     ProfessionistiServiziService.listCompactByHub(ctx.hubId),
     RubricaService.listContattiCompact(ctx.hubId),
@@ -38,7 +46,6 @@ export default async function PrenotazioniPage({
 
   return (
     <HubPageWrapper slugHub={slugHub}>
-      {/* Intestazione Compatta ed Elegante */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4 sm:mb-6">
         <div className="flex items-center gap-3">
           <BackButton />
@@ -50,17 +57,19 @@ export default async function PrenotazioniPage({
               </span>
             </h1>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Gestione appuntamenti, orari e disponibilità operatori
+              Gestione appuntamenti, orari dinamici e disponibilità operatori
             </p>
           </div>
         </div>
       </div>
 
-      {/* Vista Gestionale (Client Component) */}
       <PrenotazioniView
-        prenotazioni={prenotazioniWindow.items}
-        initialWindow={{ start: prenotazioniWindow.windowStart, end: prenotazioniWindow.windowEnd }}
-        initialSyncSignature={prenotazioniWindow.syncSignature}
+        prenotazioni={agendaWindow.items}
+        initialWindow={{ start: agendaWindow.windowStart, end: agendaWindow.windowEnd }}
+        initialSyncSignature={agendaWindow.syncSignature}
+        initialMigrationRequired={agendaWindow.migrationRequired}
+        initialUrlState={initialUrlState}
+        orari={orari}
         professionisti={professionisti}
         professionistiServizi={professionistiServizi}
         clienti={clienti}

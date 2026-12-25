@@ -56,13 +56,16 @@ export class PrenotazioniRepository {
   ): Promise<PrenotazioneWithDetails[]> {
     const supabase = await createClient();
 
+    const safeLimit = Math.min(Math.max(Math.trunc(Number(options?.limit) || 300), 1), 500);
+    const allowedStates = new Set(['pending', 'confermata', 'completata', 'cancellata']);
+
     let query = supabase
       .from('prenotazioni')
       .select(PRENOTAZIONI_LITE_SELECT)
       .eq('id_hub', hubId)
       .is('deleted_at', null)
       .order('tms_inizio', { ascending: false })
-      .limit(options?.limit ?? 500);
+      .limit(safeLimit);
 
     const safeStart =
       options?.startDate && !Number.isNaN(Date.parse(options.startDate))
@@ -89,11 +92,15 @@ export class PrenotazioniRepository {
         query = query.lte('tms_inizio', safeEnd);
       }
     }
-    if (options?.stato) {
+    if (options?.stato && allowedStates.has(options.stato)) {
       query = query.eq('stato', options.stato);
     }
-    if (options?.id_professionista) {
-      query = query.eq('id_professionista', options.id_professionista);
+    if (
+      typeof options?.id_professionista === 'number' &&
+      Number.isFinite(options.id_professionista) &&
+      options.id_professionista > 0
+    ) {
+      query = query.eq('id_professionista', Math.trunc(options.id_professionista));
     }
     if (options?.ordini !== undefined) {
       query = query.eq('ordini', options.ordini);

@@ -30,6 +30,7 @@ interface Props {
   isAdmin?: boolean;
   initialWindow?: { start: string; end: string };
   onRequestFullHistory?: () => void;
+  onRequestDateRange?: (startIso: string, endIso: string) => void;
   onBookingRescheduled?: (
     updated: {
       id: number;
@@ -245,6 +246,7 @@ export default function AgendaCarrelli({
   isAdmin = true,
   initialWindow,
   onRequestFullHistory,
+  onRequestDateRange,
   onBookingRescheduled,
   onSelectSlot,
   onEditPrenotazione,
@@ -271,28 +273,30 @@ export default function AgendaCarrelli({
   }, []);
 
   useEffect(() => {
-    if (!initialWindow || !onRequestFullHistory) return;
+    if (!initialWindow || (!onRequestDateRange && !onRequestFullHistory)) return;
     const winStart = new Date(initialWindow.start).getTime();
     const winEnd = new Date(initialWindow.end).getTime();
 
+    const rangeStart = subView === 'settimana' ? getMonday(currentDate) : new Date(currentDate);
+    rangeStart.setHours(0, 0, 0, 0);
+    const rangeEnd = new Date(rangeStart);
     if (subView === 'settimana') {
-      const mon = getMonday(currentDate);
-      const sun = new Date(mon);
-      sun.setDate(mon.getDate() + 6);
-      sun.setHours(23, 59, 59, 999);
-      if (mon.getTime() < winStart || sun.getTime() > winEnd) {
-        onRequestFullHistory();
-      }
-    } else {
-      const dayStart = new Date(currentDate);
-      dayStart.setHours(0, 0, 0, 0);
-      const dayEnd = new Date(currentDate);
-      dayEnd.setHours(23, 59, 59, 999);
-      if (dayStart.getTime() < winStart || dayEnd.getTime() > winEnd) {
-        onRequestFullHistory();
+      rangeEnd.setDate(rangeStart.getDate() + 6);
+    }
+    rangeEnd.setHours(23, 59, 59, 999);
+
+    if (rangeStart.getTime() < winStart || rangeEnd.getTime() > winEnd) {
+      if (onRequestDateRange) {
+        const fetchStart = new Date(rangeStart);
+        fetchStart.setDate(fetchStart.getDate() - 14);
+        const fetchEnd = new Date(rangeEnd);
+        fetchEnd.setDate(fetchEnd.getDate() + 14);
+        onRequestDateRange(fetchStart.toISOString(), fetchEnd.toISOString());
+      } else {
+        onRequestFullHistory?.();
       }
     }
-  }, [currentDate, subView, initialWindow, onRequestFullHistory]);
+  }, [currentDate, subView, initialWindow, onRequestDateRange, onRequestFullHistory]);
 
   const todayStr = useMemo(() => getBookingLocalDate(new Date()), []);
   const currentDateStr = getBookingLocalDate(currentDate);

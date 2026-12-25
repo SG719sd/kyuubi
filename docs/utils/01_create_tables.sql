@@ -507,7 +507,175 @@ create index if not exists idx_pr_items_hub on public.prenotazioni_items using b
 create index if not exists idx_prenotazioni_items_prenotazione
     on public.prenotazioni_items (id_prenotazione);
 
--- 15. Tabella Configurazioni Lookups & Dropdowns
+-- 15. Tabella Carrelli (Ordini Prodotti — può contenere prodotti, piatti e servizi)
+create table if not exists public.carrelli (
+    id serial not null,
+    id_hub uuid not null,
+    id_user uuid null,
+    id_rubrica integer null,
+    id_professionista integer null,
+    titolo text null,
+    descrizione text null,
+    stato text not null default 'pending'::text,
+    agenda boolean not null default false,
+    tempo_minuti integer not null default 0,
+    prezzo numeric(10, 2) not null default 0.00,
+    parziale numeric(10, 2) not null default 0.00,
+    totale numeric(10, 2) not null default 0.00,
+    tms_inizio timestamp with time zone null,
+    tms_fine timestamp with time zone null,
+    is_active boolean not null default true,
+    ordini boolean not null default true,
+    note text null,
+    posizione text null,
+    created_at timestamp with time zone not null default current_timestamp,
+    updated_at timestamp with time zone not null default current_timestamp,
+    deleted_at timestamp with time zone null,
+    constraint carrelli_pkey primary key (id),
+    constraint fk_carrelli_hub foreign key (id_hub) references public.hubs (id) on delete cascade,
+    constraint fk_carrelli_user foreign key (id_user) references public.users (id) on delete set null,
+    constraint fk_carrelli_rubrica foreign key (id_rubrica) references public.rubrica (id) on delete set null,
+    constraint fk_carrelli_professionista foreign key (id_professionista) references public.professionisti (id) on delete set null,
+    constraint chk_carrelli_titolo check (char_length(titolo) <= 150),
+    constraint chk_carrelli_descrizione check (char_length(descrizione) <= 1000),
+    constraint chk_carrelli_stato check (char_length(stato) <= 50),
+    constraint chk_carrelli_note check (char_length(note) <= 500),
+    constraint chk_carrelli_posizione check (length(posizione) <= 50)
+);
+
+create index if not exists idx_carrelli_hub on public.carrelli using btree (id_hub);
+create index if not exists idx_carrelli_hub_window
+    on public.carrelli (id_hub, tms_inizio desc)
+    where deleted_at is null;
+create index if not exists idx_carrelli_hub_stato
+    on public.carrelli (id_hub, stato, tms_inizio desc)
+    where deleted_at is null;
+create index if not exists idx_carrelli_hub_rubrica
+    on public.carrelli (id_hub, id_rubrica, tms_inizio desc)
+    where deleted_at is null and id_rubrica is not null;
+create index if not exists idx_carrelli_hub_user
+    on public.carrelli (id_hub, id_user, tms_inizio desc)
+    where deleted_at is null and id_user is not null;
+create index if not exists idx_carrelli_hub_prof
+    on public.carrelli (id_hub, id_professionista, tms_inizio desc)
+    where deleted_at is null and id_professionista is not null;
+
+-- 16. Tabella Dettagli Carrelli Items (servizio | prodotto | piatto)
+create table if not exists public.carrelli_items (
+    id serial not null,
+    id_hub uuid not null,
+    id_carrello integer not null,
+    id_item integer not null,
+    tipo text not null,
+    pagamento boolean not null default false,
+    nuovo boolean not null default true,
+    quantita integer not null default 1,
+    prezzo numeric(10, 2) not null default 0.00,
+    totale numeric(10, 2) not null default 0.00,
+    stato text null,
+    tempo_minuti integer not null default 0,
+    is_active boolean not null default true,
+    note text null,
+    created_at timestamp with time zone not null default current_timestamp,
+    updated_at timestamp with time zone not null default current_timestamp,
+    deleted_at timestamp with time zone null,
+    constraint carrelli_items_pkey primary key (id),
+    constraint fk_carrelli_items_hub foreign key (id_hub) references public.hubs (id) on delete cascade,
+    constraint fk_items_carrello foreign key (id_carrello) references public.carrelli (id) on delete cascade,
+    constraint chk_carrelli_items_tipo check (tipo in ('servizio', 'prodotto', 'piatto')),
+    constraint chk_carrelli_items_quantita check (quantita >= 1),
+    constraint chk_carrelli_items_stato check (char_length(stato) <= 50),
+    constraint chk_carrelli_items_note check (char_length(note) <= 500)
+);
+
+create index if not exists idx_carrelli_items_hub on public.carrelli_items using btree (id_hub);
+create index if not exists idx_carrelli_items_carrello on public.carrelli_items (id_carrello);
+
+-- 17. Tabella Comandi (Comande Cucina & Sala — può contenere piatti, prodotti e servizi)
+create table if not exists public.comandi (
+    id serial not null,
+    id_hub uuid not null,
+    id_user uuid null,
+    id_rubrica integer null,
+    id_professionista integer null,
+    titolo text null,
+    descrizione text null,
+    stato text not null default 'pending'::text,
+    agenda boolean not null default false,
+    tempo_minuti integer not null default 0,
+    prezzo numeric(10, 2) not null default 0.00,
+    parziale numeric(10, 2) not null default 0.00,
+    totale numeric(10, 2) not null default 0.00,
+    tms_inizio timestamp with time zone null,
+    tms_fine timestamp with time zone null,
+    is_active boolean not null default true,
+    ordini boolean not null default true,
+    note text null,
+    posizione text null,
+    created_at timestamp with time zone not null default current_timestamp,
+    updated_at timestamp with time zone not null default current_timestamp,
+    deleted_at timestamp with time zone null,
+    constraint comandi_pkey primary key (id),
+    constraint fk_comandi_hub foreign key (id_hub) references public.hubs (id) on delete cascade,
+    constraint fk_comandi_user foreign key (id_user) references public.users (id) on delete set null,
+    constraint fk_comandi_rubrica foreign key (id_rubrica) references public.rubrica (id) on delete set null,
+    constraint fk_comandi_professionista foreign key (id_professionista) references public.professionisti (id) on delete set null,
+    constraint chk_comandi_titolo check (char_length(titolo) <= 150),
+    constraint chk_comandi_descrizione check (char_length(descrizione) <= 1000),
+    constraint chk_comandi_stato check (char_length(stato) <= 50),
+    constraint chk_comandi_note check (char_length(note) <= 500),
+    constraint chk_comandi_posizione check (length(posizione) <= 50)
+);
+
+create index if not exists idx_comandi_hub on public.comandi using btree (id_hub);
+create index if not exists idx_comandi_hub_window
+    on public.comandi (id_hub, tms_inizio desc)
+    where deleted_at is null;
+create index if not exists idx_comandi_hub_stato
+    on public.comandi (id_hub, stato, tms_inizio desc)
+    where deleted_at is null;
+create index if not exists idx_comandi_hub_rubrica
+    on public.comandi (id_hub, id_rubrica, tms_inizio desc)
+    where deleted_at is null and id_rubrica is not null;
+create index if not exists idx_comandi_hub_user
+    on public.comandi (id_hub, id_user, tms_inizio desc)
+    where deleted_at is null and id_user is not null;
+create index if not exists idx_comandi_hub_prof
+    on public.comandi (id_hub, id_professionista, tms_inizio desc)
+    where deleted_at is null and id_professionista is not null;
+
+-- 18. Tabella Dettagli Comandi Items (servizio | prodotto | piatto)
+create table if not exists public.comandi_items (
+    id serial not null,
+    id_hub uuid not null,
+    id_comando integer not null,
+    id_item integer not null,
+    tipo text not null,
+    pagamento boolean not null default false,
+    nuovo boolean not null default true,
+    quantita integer not null default 1,
+    prezzo numeric(10, 2) not null default 0.00,
+    totale numeric(10, 2) not null default 0.00,
+    stato text null,
+    tempo_minuti integer not null default 0,
+    is_active boolean not null default true,
+    note text null,
+    created_at timestamp with time zone not null default current_timestamp,
+    updated_at timestamp with time zone not null default current_timestamp,
+    deleted_at timestamp with time zone null,
+    constraint comandi_items_pkey primary key (id),
+    constraint fk_comandi_items_hub foreign key (id_hub) references public.hubs (id) on delete cascade,
+    constraint fk_items_comando foreign key (id_comando) references public.comandi (id) on delete cascade,
+    constraint chk_comandi_items_tipo check (tipo in ('servizio', 'prodotto', 'piatto')),
+    constraint chk_comandi_items_quantita check (quantita >= 1),
+    constraint chk_comandi_items_stato check (char_length(stato) <= 50),
+    constraint chk_comandi_items_note check (char_length(note) <= 500)
+);
+
+create index if not exists idx_comandi_items_hub on public.comandi_items using btree (id_hub);
+create index if not exists idx_comandi_items_comando on public.comandi_items (id_comando);
+
+-- 19. Tabella Configurazioni Lookups & Dropdowns
 create table if not exists public.lookup_options (
     id serial not null,
     id_hub uuid not null,

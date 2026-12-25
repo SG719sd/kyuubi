@@ -13,8 +13,10 @@ import {
   Wrench,
   User,
 } from 'lucide-react';
-import { listPrenotazioniClienteAction } from '@/server/actions/prenotazioni.actions';
-import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
+import { listClienteStoricoAllAction } from '@/server/actions/agenda.actions';
+import type { AgendaRecord } from '@/server/repositories/agenda.repository';
+import type { AgendaModule } from '@/lib/agenda/module-config';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 
 interface ClientBookingsHistoryProps {
   hubId: string;
@@ -22,13 +24,14 @@ interface ClientBookingsHistoryProps {
   userId?: string | null;
   variant?: 'full' | 'compact';
   excludeBookingId?: number;
+  excludeModule?: AgendaModule;
   accentColor?: 'indigo' | 'rose' | 'amber';
   defaultExpanded?: boolean;
 }
 
-type CategoryFilter = 'tutte' | 'servizi' | 'ordini';
+type CategoryFilter = 'tutte' | AgendaModule;
 
-function getBookingFinalTotal(b: PrenotazioneWithDetails): number {
+function getRecordFinalTotal(b: AgendaRecord): number {
   const itemsSum = (b.items || []).reduce(
     (sum, it) => sum + (Number(it.prezzo) || 0) * (it.quantita || 1),
     0
@@ -42,7 +45,7 @@ function getBookingFinalTotal(b: PrenotazioneWithDetails): number {
   return itemsSum;
 }
 
-function getBookingItemsSum(b: PrenotazioneWithDetails): number {
+function getRecordItemsSum(b: AgendaRecord): number {
   const sum = (b.items || []).reduce(
     (acc, it) => acc + (Number(it.prezzo) || 0) * (it.quantita || 1),
     0
@@ -80,21 +83,46 @@ function getStatusMeta(stato: string) {
   }
 }
 
+function getModuleMeta(mod?: AgendaModule) {
+  if (mod === 'comandi') {
+    return {
+      label: 'Comanda',
+      badge: 'bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border-rose-200 dark:border-rose-800/70',
+      icon: <UtensilsCrossed className="w-3.5 h-3.5 text-rose-500 shrink-0" />,
+    };
+  }
+  if (mod === 'carrelli') {
+    return {
+      label: 'Carrello',
+      badge: 'bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800/70',
+      icon: <ShoppingBag className="w-3.5 h-3.5 text-amber-500 shrink-0" />,
+    };
+  }
+  return {
+    label: 'Appuntamento',
+    badge: 'bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/70',
+    icon: <Wrench className="w-3.5 h-3.5 text-indigo-500 shrink-0" />,
+  };
+}
+
 export default function ClientBookingsHistory({
   hubId,
   rubricaId,
   userId,
   variant = 'full',
   excludeBookingId,
+  excludeModule,
   accentColor = 'indigo',
   defaultExpanded = true,
 }: ClientBookingsHistoryProps) {
-  const [bookings, setBookings] = useState<PrenotazioneWithDetails[]>([]);
+  const [bookings, setBookings] = useState<AgendaRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [filter, setFilter] = useState<CategoryFilter>('tutte');
   const [isExpanded, setIsExpanded] = useState(defaultExpanded);
   const [showAllCompact, setShowAllCompact] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
 
   const loadBookings = useCallback(async () => {
     if (!hubId || (!rubricaId && !userId)) {
@@ -106,11 +134,11 @@ export default function ClientBookingsHistory({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await listPrenotazioniClienteAction(hubId, rubricaId, userId);
+      const res = await listClienteStoricoAllAction(hubId, rubricaId, userId);
       if (res.success && Array.isArray(res.data)) {
         setBookings(res.data);
       } else {
-        setErrorMsg(res.error || 'Impossibile caricare lo storico prenotazioni.');
+        setErrorMsg(!res.success ? res.error : 'Impossibile caricare lo storico.');
       }
     } catch {
       setErrorMsg('Errore di rete nel recupero dello storico.');
@@ -122,35 +150,38 @@ export default function ClientBookingsHistory({
   useEffect(() => {
     setShowAllCompact(false);
     setFilter('tutte');
+    setCurrentPage(1);
     void loadBookings();
   }, [loadBookings]);
 
-  const visibleBookings = useMemo(() => {
-    const base = excludeBookingId
-      ? bookings.filter((b) => b.id !== excludeBookingId)
-      : bookings;
+  const isExcluded = useCallback(
+    (b: AgendaRecord) => {
+      if (!excludeBookingId || b.id !== excludeBookingId) return false;
+      if (excludeModule && (b.module || 'prenotazioni') !== excludeModule) return false;
+      return true;
+    },
+    [excludeBookingId, excludeModule]
+  );
 
-    if (filter === 'tutte') return base;
-    if (filter === 'ordini') {
-      return base.filter(
-        (b) => b.ordini || b.items?.some((it) => it.tipo === 'piatto' || it.tipo === 'prodotto')
-      );
-    }
-    return base.filter(
-      (b) => !b.ordini || b.items?.some((it) => it.tipo === 'servizio' || !it.tipo)
-    );
-  }, [bookings, excludeBookingId, filter]);
+  const baseBookings = useMemo(
+    () => bookings.filter((b) => !isExcluded(b)),
+    [bookings, isExcluded]
+  );
+
+  const visibleBookings = useMemo(() => {
+    if (filter === 'tutte') return baseBookings;
+    return baseBookings.filter((b) => (b.module || 'prenotazioni') === filter);
+  }, [baseBookings, filter]);
 
   const stats = useMemo(() => {
     const valid = visibleBookings.filter((b) => b.stato !== 'cancellata');
-    const totalSpent = valid.reduce((sum, b) => sum + getBookingFinalTotal(b), 0);
-    const totalCount = bookings.filter((b) => !excludeBookingId || b.id !== excludeBookingId).length;
+    const totalSpent = valid.reduce((sum, b) => sum + getRecordFinalTotal(b), 0);
     return {
-      totalCount,
+      totalCount: baseBookings.length,
       activeCount: valid.length,
       totalSpent,
     };
-  }, [visibleBookings, bookings, excludeBookingId]);
+  }, [visibleBookings, baseBookings]);
 
   const accentClasses =
     accentColor === 'rose'
@@ -173,10 +204,15 @@ export default function ClientBookingsHistory({
 
   if (!rubricaId && !userId) return null;
 
+  const totalPages = Math.max(1, Math.ceil(visibleBookings.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
   const itemsToRender =
-    variant === 'compact' && !showAllCompact
-      ? visibleBookings.slice(0, 3)
-      : visibleBookings;
+    variant === 'compact'
+      ? showAllCompact
+        ? visibleBookings
+        : visibleBookings.slice(0, 3)
+      : visibleBookings.slice((safePage - 1) * pageSize, safePage * pageSize);
 
   return (
     <div
@@ -186,7 +222,6 @@ export default function ClientBookingsHistory({
           : 'min-w-0 max-w-full space-y-4'
       }
     >
-      {/* Header per variante compatta (collassabile dentro i drawer prenotazione/comanda/carrello) */}
       {variant === 'compact' ? (
         <button
           type="button"
@@ -201,7 +236,7 @@ export default function ClientBookingsHistory({
               </div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
                 {loading
-                  ? 'Caricamento prenotazioni...'
+                  ? 'Caricamento storico...'
                   : `${stats.totalCount} ${stats.totalCount === 1 ? 'registrazione' : 'registrazioni'} · € ${stats.totalSpent.toFixed(2)}`}
               </div>
             </div>
@@ -212,7 +247,6 @@ export default function ClientBookingsHistory({
           </span>
         </button>
       ) : (
-        /* Summary KPI & Filtri per variante Full (Rubrica Drawer) */
         <div className="space-y-3">
           <div className="grid grid-cols-2 gap-2.5">
             <div className="p-3 rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200/80 dark:border-slate-800">
@@ -234,26 +268,33 @@ export default function ClientBookingsHistory({
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
-            {(['tutte', 'servizi', 'ordini'] as const).map((tab) => (
+          <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+            {([
+              { id: 'tutte', label: 'Tutte' },
+              { id: 'prenotazioni', label: 'Appuntamenti' },
+              { id: 'carrelli', label: 'Carrelli' },
+              { id: 'comandi', label: 'Comande' },
+            ] as const).map((tab) => (
               <button
-                key={tab}
+                key={tab.id}
                 type="button"
-                onClick={() => setFilter(tab)}
-                className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[38px] ${
-                  filter === tab
+                onClick={() => {
+                  setFilter(tab.id);
+                  setCurrentPage(1);
+                }}
+                className={`flex-1 py-2 px-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer min-h-[38px] whitespace-nowrap ${
+                  filter === tab.id
                     ? accentClasses.tabActive
                     : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
                 }`}
               >
-                {tab === 'tutte' ? 'Tutte' : tab === 'servizi' ? 'Appuntamenti' : 'Comande & Carrelli'}
+                {tab.label}
               </button>
             ))}
           </div>
         </div>
       )}
 
-      {/* Lista Storico */}
       {(variant === 'full' || isExpanded) && (
         <div
           className={
@@ -289,8 +330,8 @@ export default function ClientBookingsHistory({
           ) : itemsToRender.length === 0 ? (
             <div className="py-5 px-3 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">
               {excludeBookingId
-                ? 'Nessun altra prenotazione o ordine precedente per questo cliente.'
-                : 'Nessuna prenotazione o ordine registrato per questo cliente.'}
+                ? 'Nessun altra prenotazione, carrello o comanda precedente per questo cliente.'
+                : 'Nessuna registrazione trovata per questo cliente.'}
             </div>
           ) : (
             <div className={variant === 'compact' ? 'space-y-2 max-h-56 overflow-y-auto pr-0.5' : 'space-y-2.5'}>
@@ -307,31 +348,28 @@ export default function ClientBookingsHistory({
                   ? start.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
                   : '--:--';
                 const status = getStatusMeta(b.stato);
-                const finalTot = getBookingFinalTotal(b);
-                const catalogSum = getBookingItemsSum(b);
+                const modMeta = getModuleMeta(b.module);
+                const finalTot = getRecordFinalTotal(b);
+                const catalogSum = getRecordItemsSum(b);
                 const hasCustomPrice =
                   catalogSum > 0 && Math.abs(finalTot - catalogSum) > 0.005;
 
-                const hasDishes = b.items?.some((it) => it.tipo === 'piatto');
-                const hasProducts = b.items?.some((it) => it.tipo === 'prodotto');
-
                 return (
                   <div
-                    key={b.id}
+                    key={`${b.module || 'prenotazioni'}-${b.id}`}
                     className="p-2.5 sm:p-3 rounded-xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 space-y-1.5"
                   >
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          {hasDishes ? (
-                            <UtensilsCrossed className="w-3.5 h-3.5 text-rose-500 shrink-0" />
-                          ) : hasProducts ? (
-                            <ShoppingBag className="w-3.5 h-3.5 text-amber-500 shrink-0" />
-                          ) : (
-                            <Wrench className="w-3.5 h-3.5 text-indigo-500 shrink-0" />
-                          )}
-                          <span className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                            {b.titolo || `Prenotazione #${b.id}`}
+                        <div className="flex items-center flex-wrap gap-1.5 min-w-0">
+                          {modMeta.icon}
+                          <span className="text-xs font-bold text-slate-900 dark:text-white break-words">
+                            {b.titolo || `${modMeta.label} #${b.id}`}
+                          </span>
+                          <span
+                            className={`px-1.5 py-0.5 rounded-md border text-[9px] font-extrabold uppercase tracking-wide ${modMeta.badge}`}
+                          >
+                            {modMeta.label}
                           </span>
                         </div>
 
@@ -407,6 +445,22 @@ export default function ClientBookingsHistory({
                 ? 'Mostra meno'
                 : `Mostra tutte (${visibleBookings.length})`}
             </button>
+          )}
+
+          {variant === 'full' && (
+            <PaginationBar
+              totalItems={visibleBookings.length}
+              currentPage={safePage}
+              pageSize={pageSize}
+              onPageChange={setCurrentPage}
+              onPageSizeChange={(size) => {
+                setPageSize(size);
+                setCurrentPage(1);
+              }}
+              pageSizeOptions={[10, 20, 40]}
+              itemLabel="voci"
+              accentColor={accentColor}
+            />
           )}
         </div>
       )}

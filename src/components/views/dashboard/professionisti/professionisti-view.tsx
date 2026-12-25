@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Image from 'next/image';
 import { Search, Plus } from 'lucide-react';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 
 const ProfessionistaDrawer = dynamic(() => import('./professionista-drawer'), {
   ssr: false,
@@ -23,6 +24,8 @@ export default function ProfessionistiView({
   const [search, setSearch] = useState('');
   const [selectedProf, setSelectedProf] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -33,6 +36,17 @@ export default function ProfessionistiView({
         p.ruolo?.toLowerCase().includes(q)
     );
   }, [professionisti, search]);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginated = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, safePage, pageSize]);
 
   const handleOpenCreate = () => {
     setSelectedProf(null);
@@ -85,7 +99,7 @@ export default function ProfessionistiView({
 
       {/* Griglia Card Professionisti */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-        {filtered.map((prof) => (
+        {paginated.map((prof) => (
           <div
             key={prof.id}
             className="group bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between space-y-4 relative overflow-hidden"
@@ -172,6 +186,20 @@ export default function ProfessionistiView({
           <p className="text-sm text-slate-500 dark:text-slate-400">Nessun professionista trovato.</p>
         </div>
       )}
+
+      <PaginationBar
+        totalItems={filtered.length}
+        currentPage={safePage}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+        pageSizeOptions={[12, 24, 48]}
+        itemLabel="professionisti"
+        accentColor="indigo"
+      />
 
       {isDrawerOpen && (
         <ProfessionistaDrawer

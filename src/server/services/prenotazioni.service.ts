@@ -21,11 +21,11 @@ export class PrenotazioniService {
   static getDefaultOperationalWindow() {
     const now = new Date();
     const start = new Date(now);
-    start.setDate(start.getDate() - 30);
+    start.setDate(start.getDate() - 7);
     start.setHours(0, 0, 0, 0);
 
     const end = new Date(now);
-    end.setDate(end.getDate() + 90);
+    end.setDate(end.getDate() + 30);
     end.setHours(23, 59, 59, 999);
 
     return {
@@ -35,7 +35,7 @@ export class PrenotazioniService {
   }
 
   /**
-   * Lista delle prenotazioni con filtri opzionali
+   * Lista delle prenotazioni con filtri opzionali (con limite di sicurezza lato server)
    */
   static async listPrenotazioni(
     hubId: string,
@@ -52,7 +52,7 @@ export class PrenotazioniService {
   }
 
   /**
-   * Lista iniziale ottimizzata sulla finestra operativa attiva (-30 / +90 giorni + senza orario)
+   * Lista iniziale ottimizzata sulla finestra operativa attiva (-7 / +30 giorni + senza orario)
    */
   static async listPrenotazioniWindow(hubId: string) {
     const { startDate, endDate } = this.getDefaultOperationalWindow();
@@ -61,7 +61,7 @@ export class PrenotazioniService {
         startDate,
         endDate,
         includeUntimed: true,
-        limit: 500,
+        limit: 300,
       }),
       PrenotazioniRepository.getSyncSignature(hubId),
     ]);
@@ -75,13 +75,15 @@ export class PrenotazioniService {
 
   /**
    * Verifica se ci sono modifiche alle prenotazioni dell'Hub rispetto alla firma nota;
-   * scarica i record completi solo quando rileva una variazione reale.
+   * scarica i record solo per la finestra richiesta quando rileva una variazione reale.
    */
   static async syncPrenotazioniIfChanged(
     hubId: string,
     options?: {
       knownSignature?: string | null;
       fullHistory?: boolean;
+      windowStart?: string | null;
+      windowEnd?: string | null;
     }
   ) {
     const currentSignature = await PrenotazioniRepository.getSyncSignature(hubId);
@@ -93,16 +95,19 @@ export class PrenotazioniService {
       };
     }
 
-    if (options?.fullHistory) {
-      const items = await PrenotazioniRepository.listByHubId(hubId, { limit: 1500 });
-      return {
-        changed: true as const,
-        signature: currentSignature,
-        items,
-      };
-    }
+    const fallback = this.getDefaultOperationalWindow();
+    const hasCustomStart =
+      typeof options?.windowStart === 'string' && !Number.isNaN(Date.parse(options.windowStart));
+    const hasCustomEnd =
+      typeof options?.windowEnd === 'string' && !Number.isNaN(Date.parse(options.windowEnd));
 
-    const { startDate, endDate } = this.getDefaultOperationalWindow();
+    const startDate = hasCustomStart
+      ? new Date(options!.windowStart!).toISOString()
+      : fallback.startDate;
+    const endDate = hasCustomEnd
+      ? new Date(options!.windowEnd!).toISOString()
+      : fallback.endDate;
+
     const items = await PrenotazioniRepository.listByHubId(hubId, {
       startDate,
       endDate,

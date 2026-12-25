@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 import { 
   Search, 
   Plus, 
@@ -43,6 +44,8 @@ export default function PiattiView({
   const [dietaryFilter, setDietaryFilter] = useState<'all' | 'vegetariano' | 'vegano' | 'gluten_free'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [groupByCategory, setGroupByCategory] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   // Drawer
   const [selectedPiatto, setSelectedPiatto] = useState<PiattoItem | null>(null);
@@ -88,19 +91,31 @@ export default function PiattiView({
     });
   }, [piatti, search, selectedCategoria, disponibilitaFilter, dietaryFilter]);
 
-  // Raggruppamento per Categoria
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedCategoria, disponibilitaFilter, dietaryFilter, groupByCategory]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredPiatti.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedPiatti = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredPiatti.slice(start, start + pageSize);
+  }, [filteredPiatti, safePage, pageSize]);
+
+  // Raggruppamento per Categoria applicato alla pagina corrente
   const groupedPiatti = useMemo(() => {
     if (!groupByCategory) return null;
     const map = new Map<string, PiattoItem[]>();
 
-    filteredPiatti.forEach((p) => {
+    paginatedPiatti.forEach((p) => {
       const key = p.categoria?.trim() || 'Senza Categoria';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(p);
     });
 
     return Array.from(map.entries());
-  }, [filteredPiatti, groupByCategory]);
+  }, [paginatedPiatti, groupByCategory]);
 
   const hasActiveFilters = search !== '' || selectedCategoria !== 'all' || disponibilitaFilter !== 'all' || dietaryFilter !== 'all';
 
@@ -292,8 +307,22 @@ export default function PiattiView({
           ))}
         </div>
       ) : (
-        <RenderList items={filteredPiatti} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
+        <RenderList items={paginatedPiatti} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
       )}
+
+      <PaginationBar
+        totalItems={filteredPiatti.length}
+        currentPage={safePage}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+        pageSizeOptions={[12, 24, 48]}
+        itemLabel="piatti"
+        accentColor="indigo"
+      />
 
       {filteredPiatti.length === 0 && (
         <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs space-y-2">

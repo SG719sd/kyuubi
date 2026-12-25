@@ -27,7 +27,11 @@ begin
             ('public.professionisti_servizi', 'trg_prof_servizi_updated_at'),
             ('public.orari_lavoro', 'trg_orari_lavoro_updated_at'),
             ('public.prenotazioni', 'trg_prenotazioni_updated_at'),
-            ('public.prenotazioni_items', 'trg_prenotazioni_items_updated_at')
+            ('public.prenotazioni_items', 'trg_prenotazioni_items_updated_at'),
+            ('public.carrelli', 'trg_carrelli_updated_at'),
+            ('public.carrelli_items', 'trg_carrelli_items_updated_at'),
+            ('public.comandi', 'trg_comandi_updated_at'),
+            ('public.comandi_items', 'trg_comandi_items_updated_at')
         ) as t(tbl, trg)
     loop
         if to_regclass(r.tbl) is not null then

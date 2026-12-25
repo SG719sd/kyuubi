@@ -1,8 +1,9 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import ServizioProfessionistaDrawer from './servizio-professionista-drawer';
 import { User, SlidersHorizontal, Clock, Tag } from 'lucide-react';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 
 export default function ServiziProfessionistiView({
   servizi,
@@ -22,6 +23,19 @@ export default function ServiziProfessionistiView({
   const [selectedProfId, setSelectedProfId] = useState<number>(professionisti[0]?.id || 0);
   const [selectedServizio, setSelectedServizio] = useState<any | null>(null);
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [selectedProfId]);
+
+  const totalPages = Math.max(1, Math.ceil(servizi.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedServizi = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return servizi.slice(start, start + pageSize);
+  }, [servizi, safePage, pageSize]);
 
   const selectedProf = useMemo(() => {
     return professionisti.find((p) => p.id === selectedProfId);
@@ -69,7 +83,7 @@ export default function ServiziProfessionistiView({
       {/* Grid Servizi del Professionista Selezionato */}
       {selectedProfId > 0 && (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-5">
-          {servizi.map((servizio) => {
+          {paginatedServizi.map((servizio) => {
             const custom = customMap.get(servizio.id);
 
             const isAbilitato = custom ? custom.is_active : true;
@@ -167,6 +181,22 @@ export default function ServiziProfessionistiView({
             );
           })}
         </div>
+      )}
+
+      {selectedProfId > 0 && (
+        <PaginationBar
+          totalItems={servizi.length}
+          currentPage={safePage}
+          pageSize={pageSize}
+          onPageChange={setCurrentPage}
+          onPageSizeChange={(size) => {
+            setPageSize(size);
+            setCurrentPage(1);
+          }}
+          pageSizeOptions={[12, 24, 48]}
+          itemLabel="servizi"
+          accentColor="indigo"
+        />
       )}
 
       {selectedServizio && (

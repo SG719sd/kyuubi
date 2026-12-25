@@ -674,6 +674,364 @@ export type Database = {
           },
         ]
       }
+      carrelli: {
+        Row: {
+          agenda: boolean
+          created_at: string
+          deleted_at: string | null
+          descrizione: string | null
+          id: number
+          id_hub: string
+          id_professionista: number | null
+          id_rubrica: number | null
+          id_user: string | null
+          is_active: boolean
+          note: string | null
+          ordini: boolean
+          parziale: number
+          posizione: string | null
+          prezzo: number
+          stato: string
+          tempo_minuti: number
+          titolo: string | null
+          tms_fine: string | null
+          tms_inizio: string | null
+          totale: number
+          updated_at: string
+        }
+        Insert: {
+          agenda?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          descrizione?: string | null
+          id?: number
+          id_hub: string
+          id_professionista?: number | null
+          id_rubrica?: number | null
+          id_user?: string | null
+          is_active?: boolean
+          note?: string | null
+          ordini?: boolean
+          parziale?: number
+          posizione?: string | null
+          prezzo?: number
+          stato?: string
+          tempo_minuti?: number
+          titolo?: string | null
+          tms_fine?: string | null
+          tms_inizio?: string | null
+          totale?: number
+          updated_at?: string
+        }
+        Update: {
+          agenda?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          descrizione?: string | null
+          id?: number
+          id_hub?: string
+          id_professionista?: number | null
+          id_rubrica?: number | null
+          id_user?: string | null
+          is_active?: boolean
+          note?: string | null
+          ordini?: boolean
+          parziale?: number
+          posizione?: string | null
+          prezzo?: number
+          stato?: string
+          tempo_minuti?: number
+          titolo?: string | null
+          tms_fine?: string | null
+          tms_inizio?: string | null
+          totale?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_carrelli_hub"
+            columns: ["id_hub"]
+            isOneToOne: false
+            referencedRelation: "hubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_carrelli_professionista"
+            columns: ["id_professionista"]
+            isOneToOne: false
+            referencedRelation: "professionisti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_carrelli_rubrica"
+            columns: ["id_rubrica"]
+            isOneToOne: false
+            referencedRelation: "rubrica"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_carrelli_user"
+            columns: ["id_user"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      carrelli_items: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          id: number
+          id_carrello: number
+          id_hub: string
+          id_item: number
+          is_active: boolean
+          note: string | null
+          nuovo: boolean
+          pagamento: boolean
+          prezzo: number
+          quantita: number
+          stato: string | null
+          tempo_minuti: number
+          tipo: string
+          totale: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          id?: number
+          id_carrello: number
+          id_hub: string
+          id_item: number
+          is_active?: boolean
+          note?: string | null
+          nuovo?: boolean
+          pagamento?: boolean
+          prezzo?: number
+          quantita?: number
+          stato?: string | null
+          tempo_minuti?: number
+          tipo: string
+          totale?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          id?: number
+          id_carrello?: number
+          id_hub?: string
+          id_item?: number
+          is_active?: boolean
+          note?: string | null
+          nuovo?: boolean
+          pagamento?: boolean
+          prezzo?: number
+          quantita?: number
+          stato?: string | null
+          tempo_minuti?: number
+          tipo?: string
+          totale?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_items_carrello"
+            columns: ["id_carrello"]
+            isOneToOne: false
+            referencedRelation: "carrelli"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_carrelli_items_hub"
+            columns: ["id_hub"]
+            isOneToOne: false
+            referencedRelation: "hubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      comandi: {
+        Row: {
+          agenda: boolean
+          created_at: string
+          deleted_at: string | null
+          descrizione: string | null
+          id: number
+          id_hub: string
+          id_professionista: number | null
+          id_rubrica: number | null
+          id_user: string | null
+          is_active: boolean
+          note: string | null
+          ordini: boolean
+          parziale: number
+          posizione: string | null
+          prezzo: number
+          stato: string
+          tempo_minuti: number
+          titolo: string | null
+          tms_fine: string | null
+          tms_inizio: string | null
+          totale: number
+          updated_at: string
+        }
+        Insert: {
+          agenda?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          descrizione?: string | null
+          id?: number
+          id_hub: string
+          id_professionista?: number | null
+          id_rubrica?: number | null
+          id_user?: string | null
+          is_active?: boolean
+          note?: string | null
+          ordini?: boolean
+          parziale?: number
+          posizione?: string | null
+          prezzo?: number
+          stato?: string
+          tempo_minuti?: number
+          titolo?: string | null
+          tms_fine?: string | null
+          tms_inizio?: string | null
+          totale?: number
+          updated_at?: string
+        }
+        Update: {
+          agenda?: boolean
+          created_at?: string
+          deleted_at?: string | null
+          descrizione?: string | null
+          id?: number
+          id_hub?: string
+          id_professionista?: number | null
+          id_rubrica?: number | null
+          id_user?: string | null
+          is_active?: boolean
+          note?: string | null
+          ordini?: boolean
+          parziale?: number
+          posizione?: string | null
+          prezzo?: number
+          stato?: string
+          tempo_minuti?: number
+          titolo?: string | null
+          tms_fine?: string | null
+          tms_inizio?: string | null
+          totale?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_comandi_hub"
+            columns: ["id_hub"]
+            isOneToOne: false
+            referencedRelation: "hubs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_comandi_professionista"
+            columns: ["id_professionista"]
+            isOneToOne: false
+            referencedRelation: "professionisti"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_comandi_rubrica"
+            columns: ["id_rubrica"]
+            isOneToOne: false
+            referencedRelation: "rubrica"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_comandi_user"
+            columns: ["id_user"]
+            isOneToOne: false
+            referencedRelation: "users"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      comandi_items: {
+        Row: {
+          created_at: string
+          deleted_at: string | null
+          id: number
+          id_comando: number
+          id_hub: string
+          id_item: number
+          is_active: boolean
+          note: string | null
+          nuovo: boolean
+          pagamento: boolean
+          prezzo: number
+          quantita: number
+          stato: string | null
+          tempo_minuti: number
+          tipo: string
+          totale: number
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          deleted_at?: string | null
+          id?: number
+          id_comando: number
+          id_hub: string
+          id_item: number
+          is_active?: boolean
+          note?: string | null
+          nuovo?: boolean
+          pagamento?: boolean
+          prezzo?: number
+          quantita?: number
+          stato?: string | null
+          tempo_minuti?: number
+          tipo: string
+          totale?: number
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          deleted_at?: string | null
+          id?: number
+          id_comando?: number
+          id_hub?: string
+          id_item?: number
+          is_active?: boolean
+          note?: string | null
+          nuovo?: boolean
+          pagamento?: boolean
+          prezzo?: number
+          quantita?: number
+          stato?: string | null
+          tempo_minuti?: number
+          tipo?: string
+          totale?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "fk_items_comando"
+            columns: ["id_comando"]
+            isOneToOne: false
+            referencedRelation: "comandi"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "fk_comandi_items_hub"
+            columns: ["id_hub"]
+            isOneToOne: false
+            referencedRelation: "hubs"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       prodotti: {
         Row: {
           aliquota_iva: number

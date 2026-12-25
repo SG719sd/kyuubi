@@ -38,3 +38,10 @@ Esegui rigorosamente in questo ordine:
 
 ### C. Verifica Record Hub Target (Opzionale post-ricreazione)
 Dopo aver creato il primo utente Admin (via app Admin o Supabase Auth), assicurati che l'Hub di **I Tonsori** abbia l'ID atteso da questa app (`6a94c644-83a0-4c64-98e8-f0a248f70755` in `src/lib/constants/hub.ts`) oppure imposta `NEXT_PUBLIC_HUB_ID` nelle variabili d'ambiente con l'UUID generato per il nuovo Hub.
+
+### D. Migrazione Incrementale su Database Esistente (Carrelli & Comandi)
+Se il database è già attivo in produzione, **non** eseguire gli script `drop`. Lancia direttamente il file standalone **`05_add_carrelli_comandi_tables.sql`** nel SQL Editor di Supabase:
+- Crea le tabelle `public.carrelli`, `public.carrelli_items`, `public.comandi`, `public.comandi_items` in modo idempotente (`IF NOT EXISTS`).
+- Aggiunge indici operativi, trigger `updated_at` e tutte le policy RLS (membri Hub, utenti finali, admin Hub).
+- Include in fondo (commentate) le query opzionali per copiare eventuali ordini storici da `prenotazioni` nelle nuove tabelle.
+

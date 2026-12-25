@@ -26,15 +26,16 @@ import {
   Loader2,
 } from 'lucide-react';
 
+import { calcolaSlotDisponibiliAction } from '@/server/actions/prenotazioni.actions';
 import {
-  upsertPrenotazioneAction,
-  deletePrenotazioneAction,
-  calcolaSlotDisponibiliAction,
-} from '@/server/actions/prenotazioni.actions';
+  upsertAgendaRecordAction,
+  deleteAgendaRecordAction,
+} from '@/server/actions/agenda.actions';
 import { createRubricaAction } from '@/server/actions/rubrica.actions';
-import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
+import type { AgendaRecord } from '@/server/repositories/agenda.repository';
 import ClientBookingsHistory from '@/components/views/dashboard/client-bookings-history';
 import { useRubricaSearch } from '@/components/views/dashboard/use-rubrica-search';
+import { CatalogItemPicker } from '@/components/views/dashboard/agenda/catalog-item-picker';
 
 interface Props {
   isOpen: boolean;
@@ -42,7 +43,7 @@ interface Props {
   hubId: string;
   hubSlug: string;
   isAdmin?: boolean;
-  initialData?: PrenotazioneWithDetails | null;
+  initialData?: AgendaRecord | null;
   initialDate?: string;
   initialTime?: string;
   initialStaffId?: number | null;
@@ -149,9 +150,6 @@ export default function PrenotazioneDrawer({
   const [items, setItems] = useState<ItemLine[]>([]);
   const [manualTotalPrice, setManualTotalPrice] = useState<string | null>(null);
 
-  // Service search query
-  const [serviceSearchQuery, setServiceSearchQuery] = useState('');
-
   // Available slots preview
   const [slotsLoading, setSlotsLoading] = useState(false);
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
@@ -163,7 +161,6 @@ export default function PrenotazioneDrawer({
     setIsClientSearchOpen(false);
     setShowQuickAddClient(false);
     setQuickError(null);
-    setServiceSearchQuery('');
     setRemovedClient(null);
 
     if (initialData) {
@@ -308,7 +305,10 @@ export default function PrenotazioneDrawer({
           categoria: s.categoria,
           prezzo: customPrezzo,
           tempo_minuti: customTempo,
+          preferito: s.preferito,
+          ordine: s.ordine,
           immagine: s.immagine,
+          is_active: s.is_active,
           isCustomized:
             (custom?.prezzo_personalizzato !== null && custom?.prezzo_personalizzato !== undefined) ||
             (custom?.tempo_minuti_personalizzato !== null && custom?.tempo_minuti_personalizzato !== undefined),
@@ -432,76 +432,56 @@ export default function PrenotazioneDrawer({
     }
   };
 
-  // Servizi filtrati per ricerca
-  const filteredServizi = useMemo(() => {
-    const q = serviceSearchQuery.trim().toLowerCase();
-    if (!q) return availableServizi;
-    return availableServizi.filter((s) => s.titolo.toLowerCase().includes(q));
-  }, [availableServizi, serviceSearchQuery]);
-
-  // Piatti filtrati per ricerca (Comande)
-  const filteredPiatti = useMemo(() => {
-    const q = serviceSearchQuery.trim().toLowerCase();
-    const available = (piatti || []).filter((p) => p.is_active !== false && p.is_disponibile !== false);
-    if (!q) return available;
-    return available.filter((p) => p.titolo?.toLowerCase().includes(q) || p.categoria?.toLowerCase().includes(q));
-  }, [piatti, serviceSearchQuery]);
-
-  // Prodotti filtrati per ricerca (Carrelli)
-  const filteredProdotti = useMemo(() => {
-    const q = serviceSearchQuery.trim().toLowerCase();
-    const available = (prodotti || []).filter((p) => p.is_active !== false);
-    if (!q) return available;
-    return available.filter((p) => p.titolo?.toLowerCase().includes(q) || p.brand?.toLowerCase().includes(q) || p.categoria?.toLowerCase().includes(q));
-  }, [prodotti, serviceSearchQuery]);
-
-  // Aggiungi servizio agli items
-  const handleAddService = (servizio: any) => {
-    setItems((prev) => [
-      ...prev,
-      {
-        id_item: servizio.id,
-        tipo: 'servizio',
-        titolo: servizio.titolo,
-        quantita: 1,
-        prezzo: Number(servizio.prezzo) || 0,
-        tempo_minuti: Number(servizio.tempo_minuti) || 30,
-        note: '',
-      },
-    ]);
+  // Aggiungi o incrementa servizio (Prenotazioni accetta solo servizi)
+  const handlePickerAdd = (kind: 'servizio' | 'prodotto' | 'piatto', raw: any) => {
+    if (kind !== 'servizio') return;
+    setItems((prev) => {
+      const existingIdx = prev.findIndex(
+        (it) => it.tipo === 'servizio' && Number(it.id_item) === Number(raw.id)
+      );
+      if (existingIdx >= 0) {
+        return prev.map((it, idx) =>
+          idx === existingIdx ? { ...it, quantita: (it.quantita || 1) + 1 } : it
+        );
+      }
+      return [
+        ...prev,
+        {
+          id_item: raw.id,
+          tipo: 'servizio',
+          titolo: raw.titolo,
+          quantita: 1,
+          prezzo: Number(raw.prezzo) || 0,
+          tempo_minuti: Number(raw.tempo_minuti) || 30,
+          note: '',
+        },
+      ];
+    });
   };
 
-  // Aggiungi piatto (Comanda)
-  const handleAddPiatto = (piatto: any) => {
-    setItems((prev) => [
-      ...prev,
-      {
-        id_item: piatto.id,
-        tipo: 'piatto',
-        titolo: piatto.titolo,
-        quantita: 1,
-        prezzo: Number(piatto.prezzo) || 0,
-        tempo_minuti: 15, // Tempo medio preparazione cucina stimato
-        note: '',
-      },
-    ]);
+  const handlePickerIncrement = (kind: 'servizio' | 'prodotto' | 'piatto', idItem: number) => {
+    setItems((prev) =>
+      prev.map((it) =>
+        it.tipo === kind && Number(it.id_item) === Number(idItem)
+          ? { ...it, quantita: (it.quantita || 1) + 1 }
+          : it
+      )
+    );
   };
 
-  // Aggiungi prodotto (Carrello)
-  const handleAddProdotto = (prodotto: any) => {
-    const pr = Number(prodotto.prezzo_nuovo || prodotto.prezzo_listino || 0);
-    setItems((prev) => [
-      ...prev,
-      {
-        id_item: prodotto.id,
-        tipo: 'prodotto',
-        titolo: prodotto.titolo,
-        quantita: 1,
-        prezzo: pr,
-        tempo_minuti: 5, // Tempo medio preparazione/allestimento
-        note: '',
-      },
-    ]);
+  const handlePickerDecrement = (kind: 'servizio' | 'prodotto' | 'piatto', idItem: number) => {
+    setItems((prev) => {
+      const idx = prev.findIndex(
+        (it) => it.tipo === kind && Number(it.id_item) === Number(idItem)
+      );
+      if (idx < 0) return prev;
+      if ((prev[idx].quantita || 1) <= 1) {
+        return prev.filter((_, i) => i !== idx);
+      }
+      return prev.map((it, i) =>
+        i === idx ? { ...it, quantita: (it.quantita || 1) - 1 } : it
+      );
+    });
   };
 
   const handleRemoveItem = (index: number) => {
@@ -700,12 +680,12 @@ export default function PrenotazioneDrawer({
         note: note.trim() || null,
         stato,
         agenda: true,
-        ordini: items.some((it) => it.tipo === 'piatto' || it.tipo === 'prodotto'),
+        ordini: false,
         tms_inizio: startISO,
         totale: Number(finalTotalPrice.toFixed(2)),
         items: items.map((it) => ({
           id_item: it.id_item,
-          tipo: it.tipo || 'servizio',
+          tipo: 'servizio' as const,
           quantita: it.quantita || 1,
           prezzo: it.prezzo || 0,
           tempo_minuti: it.tempo_minuti || 0,
@@ -715,7 +695,7 @@ export default function PrenotazioneDrawer({
         })),
       };
 
-      const res = await upsertPrenotazioneAction(payload as any, hubSlug);
+      const res = await upsertAgendaRecordAction('prenotazioni', payload as any, hubSlug);
       if (res.success) {
         startTransition(() => {
           router.refresh();
@@ -747,7 +727,7 @@ export default function PrenotazioneDrawer({
     setErrorMsg(null);
 
     try {
-      const res = await deletePrenotazioneAction(initialData.id, hubId, hubSlug);
+      const res = await deleteAgendaRecordAction('prenotazioni', initialData.id, hubId, hubSlug);
       if (res.success) {
         startTransition(() => {
           router.refresh();
@@ -954,6 +934,7 @@ export default function PrenotazioneDrawer({
                       userId={currentClient.id_user}
                       variant="compact"
                       excludeBookingId={initialData?.id}
+                      excludeModule="prenotazioni"
                       accentColor={mode === 'comanda' ? 'rose' : mode === 'carrello' ? 'amber' : 'indigo'}
                       defaultExpanded={true}
                     />
@@ -1360,198 +1341,24 @@ export default function PrenotazioneDrawer({
                   </div>
                 </div>
 
-                {/* Selettore Modulo Cataloghi (Servizi, Piatti/Comande, Prodotti/Carrello) */}
-                <div className="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-950 rounded-xl border border-slate-200 dark:border-slate-800">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCatalogTab('servizio');
-                      setServiceSearchQuery('');
-                    }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      catalogTab === 'servizio'
-                        ? 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <Wrench className="w-3 h-3" />
-                    <span>Servizi ({availableServizi.length})</span>
-                  </button>
+                <CatalogItemPicker
+                  allowedKinds={['servizio']}
+                  activeKind="servizio"
+                  onActiveKindChange={() => setCatalogTab('servizio')}
+                  servizi={availableServizi}
+                  prodotti={[]}
+                  piatti={[]}
+                  selectedLines={items}
+                  onAdd={handlePickerAdd}
+                  onIncrement={handlePickerIncrement}
+                  onDecrement={handlePickerDecrement}
+                  accentColor="indigo"
+                />
 
-                  {/* <button
-                    type="button"
-                    onClick={() => {
-                      setCatalogTab('piatto');
-                      setServiceSearchQuery('');
-                    }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      catalogTab === 'piatto'
-                        ? 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <UtensilsCrossed className="w-3 h-3" />
-                    <span>Comande Piatti ({piatti?.length || 0})</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCatalogTab('prodotto');
-                      setServiceSearchQuery('');
-                    }}
-                    className={`flex-1 py-1.5 px-2 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                      catalogTab === 'prodotto'
-                        ? 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs'
-                        : 'text-slate-500 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    <ShoppingBag className="w-3 h-3" />
-                    <span>Carrello Prodotti ({prodotti?.length || 0})</span>
-                  </button> */}
-                </div>
-
-                {/* Ricerca e Aggiunta Rapida Elementi */}
-                <div className="bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2.5 max-w-full overflow-hidden">
-                  <div className="relative">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5 pointer-events-none" />
-                    <input
-                      type="text"
-                      placeholder={
-                        catalogTab === 'servizio'
-                          ? 'Cerca servizio da aggiungere...'
-                          : catalogTab === 'piatto'
-                          ? 'Cerca piatto per la comanda...'
-                          : 'Cerca prodotto per il carrello...'
-                      }
-                      value={serviceSearchQuery}
-                      onChange={(e) => setServiceSearchQuery(e.target.value)}
-                      className="w-full pl-8 pr-7 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl text-xs text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500/20"
-                    />
-                    {serviceSearchQuery && (
-                      <button
-                        type="button"
-                        onClick={() => setServiceSearchQuery('')}
-                        className="absolute right-2 top-2 text-slate-400 hover:text-slate-600"
-                      >
-                        <X className="w-3 h-3" />
-                      </button>
-                    )}
-                  </div>
-
-                  {/* Risultati Tab 1: Servizi */}
-                  {catalogTab === 'servizio' && (
-                    filteredServizi.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                        {filteredServizi.slice(0, 10).map((servizio) => (
-                          <button
-                            key={servizio.id}
-                            type="button"
-                            onClick={() => handleAddService(servizio)}
-                            className="px-2.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-indigo-50/60 dark:hover:bg-indigo-950/40 border border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 rounded-xl text-left transition-all group flex items-center justify-between gap-1.5 cursor-pointer shadow-2xs"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate block group-hover:text-indigo-600 dark:group-hover:text-indigo-400">
-                                {servizio.titolo}
-                              </span>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                <span>{servizio.tempo_minuti} min</span>
-                                <span>•</span>
-                                <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                  € {Number(servizio.prezzo).toFixed(2)}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="w-6 h-6 rounded-lg bg-indigo-50 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 group-hover:bg-indigo-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
-                              <Plus className="w-3.5 h-3.5" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-3 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Nessun servizio trovato con &quot;{serviceSearchQuery}&quot;
-                      </div>
-                    )
-                  )}
-
-                  {/* Risultati Tab 2: Comande Piatti */}
-                  {catalogTab === 'piatto' && (
-                    filteredPiatti.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                        {filteredPiatti.slice(0, 10).map((piatto) => (
-                          <button
-                            key={piatto.id}
-                            type="button"
-                            onClick={() => handleAddPiatto(piatto)}
-                            className="px-2.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-rose-50/60 dark:hover:bg-rose-950/40 border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-700 rounded-xl text-left transition-all group flex items-center justify-between gap-1.5 cursor-pointer shadow-2xs"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate block group-hover:text-rose-600 dark:group-hover:text-rose-400">
-                                {piatto.titolo}
-                              </span>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                <span>{piatto.categoria || 'Piatto'}</span>
-                                <span>•</span>
-                                <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                  € {Number(piatto.prezzo || 0).toFixed(2)}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="w-6 h-6 rounded-lg bg-rose-50 dark:bg-rose-950 text-rose-600 dark:text-rose-400 group-hover:bg-rose-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
-                              <Plus className="w-3.5 h-3.5" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-3 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Nessun piatto trovato con &quot;{serviceSearchQuery}&quot;
-                      </div>
-                    )
-                  )}
-
-                  {/* Risultati Tab 3: Carrelli Prodotti */}
-                  {catalogTab === 'prodotto' && (
-                    filteredProdotti.length > 0 ? (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-44 overflow-y-auto pr-0.5">
-                        {filteredProdotti.slice(0, 10).map((prod) => (
-                          <button
-                            key={prod.id}
-                            type="button"
-                            onClick={() => handleAddProdotto(prod)}
-                            className="px-2.5 py-1.5 bg-white dark:bg-slate-900 hover:bg-amber-50/60 dark:hover:bg-amber-950/40 border border-slate-200 dark:border-slate-800 hover:border-amber-300 dark:hover:border-amber-700 rounded-xl text-left transition-all group flex items-center justify-between gap-1.5 cursor-pointer shadow-2xs"
-                          >
-                            <div className="min-w-0 flex-1">
-                              <span className="text-xs font-bold text-slate-900 dark:text-white truncate block group-hover:text-amber-600 dark:group-hover:text-amber-400">
-                                {prod.titolo}
-                              </span>
-                              <div className="flex items-center gap-2 text-[10px] text-slate-400">
-                                <span>{prod.brand || prod.categoria || 'Articolo'}</span>
-                                <span>•</span>
-                                <span className="font-semibold text-slate-600 dark:text-slate-300">
-                                  € {Number(prod.prezzo_nuovo || prod.prezzo_listino || 0).toFixed(2)}
-                                </span>
-                              </div>
-                            </div>
-                            <div className="w-6 h-6 rounded-lg bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 group-hover:bg-amber-600 group-hover:text-white flex items-center justify-center transition-colors shrink-0">
-                              <Plus className="w-3.5 h-3.5" />
-                            </div>
-                          </button>
-                        ))}
-                      </div>
-                    ) : (
-                      <div className="p-3 text-center text-xs text-slate-400 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800">
-                        Nessun prodotto trovato con &quot;{serviceSearchQuery}&quot;
-                      </div>
-                    )
-                  )}
-                </div>
-
-                {/* Lista degli Elementi Aggiunti (Servizi, Comande Piatti, Carrello Prodotti) */}
+                {/* Lista dei Servizi Aggiunti */}
                 {items.length === 0 ? (
                   <div className="p-4 text-center rounded-2xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400">
-                    Nessun elemento aggiunto. Scegli servizi, comande piatti o prodotti dal catalogo sopra.
+                    Nessun servizio aggiunto. Seleziona uno o più servizi dal catalogo sopra.
                   </div>
                 ) : (
                   <div className="space-y-2 min-w-0 max-w-full">

@@ -1,7 +1,8 @@
 'use client';
 
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import dynamic from 'next/dynamic';
+import { PaginationBar } from '@/components/ui/pagination-bar';
 
 const ServizioDrawer = dynamic(() => import('./servizio-drawer'), {
   ssr: false,
@@ -44,6 +45,8 @@ export default function ServiziView({
   const [operatorFilter, setOperatorFilter] = useState<'all' | 'required' | 'optional'>('all');
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [groupByCategory, setGroupByCategory] = useState<boolean>(false);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
 
   // Drawer
   const [selectedServizio, setSelectedServizio] = useState<Servizio | null>(null);
@@ -88,19 +91,31 @@ export default function ServiziView({
     });
   }, [servizi, search, selectedCategoria, statusFilter, operatorFilter]);
 
-  // Raggruppamento Dinamico per Categoria
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [search, selectedCategoria, statusFilter, operatorFilter, groupByCategory]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredServizi.length / pageSize));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const paginatedServizi = useMemo(() => {
+    const start = (safePage - 1) * pageSize;
+    return filteredServizi.slice(start, start + pageSize);
+  }, [filteredServizi, safePage, pageSize]);
+
+  // Raggruppamento Dinamico per Categoria applicato alla pagina corrente
   const groupedServizi = useMemo(() => {
     if (!groupByCategory) return null;
     const map = new Map<string, Servizio[]>();
 
-    filteredServizi.forEach((s) => {
+    paginatedServizi.forEach((s) => {
       const key = s.categoria?.trim() || 'Senza Categoria';
       if (!map.has(key)) map.set(key, []);
       map.get(key)!.push(s);
     });
 
     return Array.from(map.entries());
-  }, [filteredServizi, groupByCategory]);
+  }, [paginatedServizi, groupByCategory]);
 
   const hasActiveFilters = 
     search !== '' || 
@@ -296,8 +311,22 @@ export default function ServiziView({
           ))}
         </div>
       ) : (
-        <RenderServiziList items={filteredServizi} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
+        <RenderServiziList items={paginatedServizi} viewMode={viewMode} isAdmin={isAdmin} onEdit={handleOpenEdit} />
       )}
+
+      <PaginationBar
+        totalItems={filteredServizi.length}
+        currentPage={safePage}
+        pageSize={pageSize}
+        onPageChange={setCurrentPage}
+        onPageSizeChange={(size) => {
+          setPageSize(size);
+          setCurrentPage(1);
+        }}
+        pageSizeOptions={[12, 24, 48]}
+        itemLabel="servizi"
+        accentColor="indigo"
+      />
 
       {filteredServizi.length === 0 && (
         <div className="text-center py-16 bg-white dark:bg-slate-900 rounded-2xl border border-slate-100 dark:border-slate-800 shadow-xs space-y-2">

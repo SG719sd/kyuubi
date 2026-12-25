@@ -2,7 +2,7 @@
 -- 03_DROP_RLS_POLICIES.SQL: CANCELLAZIONE TOTALE POLICY RLS & DISABILITAZIONE RLS
 -- Database: PostgreSQL 15+ / Supabase (Condiviso App Admin + App Clienti)
 -- ==============================================================================
--- Script idempotente: elimina dinamicamente tutte le policy presenti sulle 14
+-- Script idempotente: elimina dinamicamente tutte le policy presenti sulle 18
 -- tabelle public.* dell'ecosistema e disabilita la Row Level Security.
 -- ==============================================================================
 
@@ -24,6 +24,10 @@ declare
         'orari_lavoro',
         'prenotazioni',
         'prenotazioni_items',
+        'carrelli',
+        'carrelli_items',
+        'comandi',
+        'comandi_items',
         'lookup_options'
     ];
 begin

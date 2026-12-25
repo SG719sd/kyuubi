@@ -64,6 +64,22 @@ create or replace trigger trg_prenotazioni_items_updated_at
     before update on public.prenotazioni_items
     for each row execute function public.handle_updated_at();
 
+create or replace trigger trg_carrelli_updated_at
+    before update on public.carrelli
+    for each row execute function public.handle_updated_at();
+
+create or replace trigger trg_carrelli_items_updated_at
+    before update on public.carrelli_items
+    for each row execute function public.handle_updated_at();
+
+create or replace trigger trg_comandi_updated_at
+    before update on public.comandi
+    for each row execute function public.handle_updated_at();
+
+create or replace trigger trg_comandi_items_updated_at
+    before update on public.comandi_items
+    for each row execute function public.handle_updated_at();
+
 -- 3. Sincronizzazione automatica tra auth.users e public.users + consensi iniziali
 --    Supporta telefono opzionale alla registrazione (salva NULL se stringa vuota)
 --    e salva TOS/MARKETING + IP in public.consensi_autorizzazioni in modo idempotente

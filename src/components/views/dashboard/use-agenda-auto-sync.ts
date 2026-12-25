@@ -1,36 +1,45 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { syncPrenotazioniAction } from '@/server/actions/prenotazioni.actions';
-import { PrenotazioneWithDetails } from '@/server/repositories/prenotazioni.repository';
+import { syncAgendaAction } from '@/server/actions/agenda.actions';
+import type { AgendaRecord } from '@/server/repositories/agenda.repository';
+import type { AgendaModule } from '@/lib/agenda/module-config';
 
 interface UseAgendaAutoSyncOptions {
+  module: AgendaModule;
   hubId: string;
   initialSignature?: string | null;
-  hasLoadedFullHistory: boolean;
+  windowStart?: string | null;
+  windowEnd?: string | null;
   isPaused?: boolean;
   intervalMs?: number;
   minResumeGapMs?: number;
+  onMigrationRequired?: (required: boolean) => void;
   onSyncSuccess: (payload: {
-    items: PrenotazioneWithDetails[];
+    items: AgendaRecord[];
     windowStart?: string;
     windowEnd?: string;
   }) => void;
 }
 
 export function useAgendaAutoSync({
+  module,
   hubId,
   initialSignature,
-  hasLoadedFullHistory,
+  windowStart,
+  windowEnd,
   isPaused = false,
   intervalMs = 60_000,
   minResumeGapMs = 15_000,
+  onMigrationRequired,
   onSyncSuccess,
 }: UseAgendaAutoSyncOptions) {
   const signatureRef = useRef<string | null>(initialSignature ?? null);
-  const fullHistoryRef = useRef(hasLoadedFullHistory);
+  const windowStartRef = useRef<string | null>(windowStart ?? null);
+  const windowEndRef = useRef<string | null>(windowEnd ?? null);
   const isPausedRef = useRef(isPaused);
   const onSyncSuccessRef = useRef(onSyncSuccess);
+  const onMigrationRequiredRef = useRef(onMigrationRequired);
   const syncLockRef = useRef(false);
   const lastCheckAtRef = useRef<number>(0);
 
@@ -38,8 +47,12 @@ export function useAgendaAutoSync({
   const [isSyncing, setIsSyncing] = useState(false);
 
   useEffect(() => {
-    fullHistoryRef.current = hasLoadedFullHistory;
-  }, [hasLoadedFullHistory]);
+    windowStartRef.current = windowStart ?? null;
+  }, [windowStart]);
+
+  useEffect(() => {
+    windowEndRef.current = windowEnd ?? null;
+  }, [windowEnd]);
 
   useEffect(() => {
     isPausedRef.current = isPaused;
@@ -48,6 +61,10 @@ export function useAgendaAutoSync({
   useEffect(() => {
     onSyncSuccessRef.current = onSyncSuccess;
   }, [onSyncSuccess]);
+
+  useEffect(() => {
+    onMigrationRequiredRef.current = onMigrationRequired;
+  }, [onMigrationRequired]);
 
   useEffect(() => {
     if (initialSignature) {
@@ -67,9 +84,10 @@ export function useAgendaAutoSync({
       syncLockRef.current = true;
       setIsSyncing(true);
       try {
-        const res = await syncPrenotazioniAction(hubId, {
+        const res = await syncAgendaAction(module, hubId, {
           knownSignature: signatureRef.current,
-          fullHistory: fullHistoryRef.current,
+          windowStart: windowStartRef.current,
+          windowEnd: windowEndRef.current,
         });
 
         if (!res.success) return;
@@ -77,6 +95,13 @@ export function useAgendaAutoSync({
         const now = Date.now();
         lastCheckAtRef.current = now;
         setLastSyncedAt(new Date(now));
+
+        if ('migrationRequired' in res && res.migrationRequired) {
+          onMigrationRequiredRef.current?.(true);
+          signatureRef.current = res.signature || 'migration-pending';
+          return;
+        }
+        onMigrationRequiredRef.current?.(false);
 
         if (res.changed && 'items' in res && Array.isArray(res.items)) {
           if (!force && isPausedRef.current) return;
@@ -96,7 +121,7 @@ export function useAgendaAutoSync({
         setIsSyncing(false);
       }
     },
-    [hubId]
+    [module, hubId]
   );
 
   useEffect(() => {

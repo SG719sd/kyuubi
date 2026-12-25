@@ -3,7 +3,7 @@
 -- Database: PostgreSQL 15+ / Supabase (Condiviso App Admin + App Clienti)
 -- ==============================================================================
 
--- 1. Abilitazione Row Level Security su tutte le 14 tabelle
+-- 1. Abilitazione Row Level Security su tutte le 18 tabelle
 alter table public.users enable row level security;
 alter table public.hubs enable row level security;
 alter table public.hub_billing_info enable row level security;
@@ -17,6 +17,10 @@ alter table public.professionisti_servizi enable row level security;
 alter table public.orari_lavoro enable row level security;
 alter table public.prenotazioni enable row level security;
 alter table public.prenotazioni_items enable row level security;
+alter table public.carrelli enable row level security;
+alter table public.carrelli_items enable row level security;
+alter table public.comandi enable row level security;
+alter table public.comandi_items enable row level security;
 alter table public.lookup_options enable row level security;
 
 -- ==============================================================================
@@ -240,7 +244,109 @@ create policy "Hub admins can manage prenotazioni items" on public.prenotazioni_
     with check (public.is_hub_admin(id_hub));
 
 -- ==============================================================================
--- 14. POLICIES PER TABELLA LOOKUP OPTIONS
+-- 14. POLICIES PER TABELLA CARRELLI & CARRELLI_ITEMS
+-- ==============================================================================
+drop policy if exists "Hub members can view carrelli" on public.carrelli;
+create policy "Hub members can view carrelli" on public.carrelli
+    for select using (public.is_hub_member(id_hub));
+
+drop policy if exists "Users can view own carrelli" on public.carrelli;
+create policy "Users can view own carrelli" on public.carrelli
+    for select using (id_user = auth.uid());
+
+drop policy if exists "Users can create own carrelli" on public.carrelli;
+create policy "Users can create own carrelli" on public.carrelli
+    for insert with check (id_user = auth.uid());
+
+drop policy if exists "Users can update own carrelli" on public.carrelli;
+create policy "Users can update own carrelli" on public.carrelli
+    for update using (id_user = auth.uid()) with check (id_user = auth.uid());
+
+drop policy if exists "Hub admins can manage all carrelli" on public.carrelli;
+create policy "Hub admins can manage all carrelli" on public.carrelli
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
+
+drop policy if exists "Users can view own carrelli items" on public.carrelli_items;
+create policy "Users can view own carrelli items" on public.carrelli_items
+    for select using (
+        exists (
+            select 1 from public.carrelli c
+            where c.id = id_carrello and c.id_user = auth.uid()
+        )
+    );
+
+drop policy if exists "Users can insert own carrelli items" on public.carrelli_items;
+create policy "Users can insert own carrelli items" on public.carrelli_items
+    for insert with check (
+        exists (
+            select 1 from public.carrelli c
+            where c.id = id_carrello and c.id_user = auth.uid()
+        )
+    );
+
+drop policy if exists "Hub members can view carrelli items" on public.carrelli_items;
+create policy "Hub members can view carrelli items" on public.carrelli_items
+    for select using (public.is_hub_member(id_hub));
+
+drop policy if exists "Hub admins can manage carrelli items" on public.carrelli_items;
+create policy "Hub admins can manage carrelli items" on public.carrelli_items
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
+
+-- ==============================================================================
+-- 15. POLICIES PER TABELLA COMANDI & COMANDI_ITEMS
+-- ==============================================================================
+drop policy if exists "Hub members can view comandi" on public.comandi;
+create policy "Hub members can view comandi" on public.comandi
+    for select using (public.is_hub_member(id_hub));
+
+drop policy if exists "Users can view own comandi" on public.comandi;
+create policy "Users can view own comandi" on public.comandi
+    for select using (id_user = auth.uid());
+
+drop policy if exists "Users can create own comandi" on public.comandi;
+create policy "Users can create own comandi" on public.comandi
+    for insert with check (id_user = auth.uid());
+
+drop policy if exists "Users can update own comandi" on public.comandi;
+create policy "Users can update own comandi" on public.comandi
+    for update using (id_user = auth.uid()) with check (id_user = auth.uid());
+
+drop policy if exists "Hub admins can manage all comandi" on public.comandi;
+create policy "Hub admins can manage all comandi" on public.comandi
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
+
+drop policy if exists "Users can view own comandi items" on public.comandi_items;
+create policy "Users can view own comandi items" on public.comandi_items
+    for select using (
+        exists (
+            select 1 from public.comandi cmd
+            where cmd.id = id_comando and cmd.id_user = auth.uid()
+        )
+    );
+
+drop policy if exists "Users can insert own comandi items" on public.comandi_items;
+create policy "Users can insert own comandi items" on public.comandi_items
+    for insert with check (
+        exists (
+            select 1 from public.comandi cmd
+            where cmd.id = id_comando and cmd.id_user = auth.uid()
+        )
+    );
+
+drop policy if exists "Hub members can view comandi items" on public.comandi_items;
+create policy "Hub members can view comandi items" on public.comandi_items
+    for select using (public.is_hub_member(id_hub));
+
+drop policy if exists "Hub admins can manage comandi items" on public.comandi_items;
+create policy "Hub admins can manage comandi items" on public.comandi_items
+    for all using (public.is_hub_admin(id_hub))
+    with check (public.is_hub_admin(id_hub));
+
+-- ==============================================================================
+-- 16. POLICIES PER TABELLA LOOKUP OPTIONS
 -- ==============================================================================
 drop policy if exists "Hub members can view lookup options" on public.lookup_options;
 create policy "Hub members can view lookup options" on public.lookup_options
