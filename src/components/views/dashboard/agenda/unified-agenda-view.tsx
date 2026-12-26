@@ -200,6 +200,8 @@ function ItemTypeIcon({ tipo }: { tipo: string }) {
   return <Wrench className="w-3 h-3 text-indigo-500 shrink-0" />;
 }
 
+const EMPTY_LIST: any[] = [];
+
 export function UnifiedAgendaView({
   module,
   initialRecords,
@@ -209,11 +211,11 @@ export function UnifiedAgendaView({
   initialUrlState,
   orari,
   professionisti,
-  professionistiServizi = [],
+  professionistiServizi = EMPTY_LIST,
   clienti,
   servizi,
-  prodotti = [],
-  piatti = [],
+  prodotti = EMPTY_LIST,
+  piatti = EMPTY_LIST,
   hubId,
   hubSlug,
   isAdmin,
@@ -276,9 +278,10 @@ export function UnifiedAgendaView({
   const rangeFetchLockRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
+    if (drawerOpen) return;
     const t = window.setInterval(() => setNowMs(Date.now()), 60_000);
     return () => window.clearInterval(t);
-  }, []);
+  }, [drawerOpen]);
 
   const handleCopyViewLink = useCallback(async () => {
     if (typeof window === 'undefined') return;
@@ -1204,8 +1207,8 @@ export function UnifiedAgendaView({
           professionistiServizi={professionistiServizi}
           clienti={clienti}
           servizi={servizi}
-          prodotti={[]}
-          piatti={[]}
+          prodotti={EMPTY_LIST}
+          piatti={EMPTY_LIST}
           mode="prenotazione"
         />
       )}

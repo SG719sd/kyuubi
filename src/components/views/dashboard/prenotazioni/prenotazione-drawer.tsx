@@ -69,6 +69,8 @@ interface ItemLine {
   note?: string;
 }
 
+const EMPTY_LIST: any[] = [];
+
 export default function PrenotazioneDrawer({
   isOpen,
   onClose,
@@ -80,11 +82,11 @@ export default function PrenotazioneDrawer({
   initialTime,
   initialStaffId,
   professionisti,
-  professionistiServizi = [],
+  professionistiServizi = EMPTY_LIST,
   clienti,
   servizi,
-  prodotti = [],
-  piatti = [],
+  prodotti = EMPTY_LIST,
+  piatti = EMPTY_LIST,
   initialItemType,
   mode = 'prenotazione',
 }: Props) {
@@ -148,23 +150,72 @@ export default function PrenotazioneDrawer({
   const [availableSlots, setAvailableSlots] = useState<string[]>([]);
   const [slotMessage, setSlotMessage] = useState<string | null>(null);
 
-  // Initialize form
+  // Riferimento ai props più recenti per inizializzare il form senza resettarlo su re-render del genitore
+  const latestPropsRef = useRef({
+    initialData,
+    initialDate,
+    initialTime,
+    initialStaffId,
+    professionisti,
+    servizi,
+    piatti,
+    prodotti,
+  });
   useEffect(() => {
+    latestPropsRef.current = {
+      initialData,
+      initialDate,
+      initialTime,
+      initialStaffId,
+      professionisti,
+      servizi,
+      piatti,
+      prodotti,
+    };
+  });
+
+  const lastInitKeyRef = useRef<string | null>(null);
+  const initKey = initialData
+    ? `edit:${initialData.id}`
+    : `new:${initialDate ?? ''}:${initialTime ?? ''}:${initialStaffId ?? ''}:${mode}`;
+
+  // Initialize form solo all'apertura o al cambio del record (mai su re-render mentre l'utente sta modificando)
+  useEffect(() => {
+    if (!isOpen) {
+      lastInitKeyRef.current = null;
+      return;
+    }
+    if (lastInitKeyRef.current === initKey) {
+      return;
+    }
+    lastInitKeyRef.current = initKey;
+
+    const {
+      initialData: data,
+      initialDate: initDate,
+      initialTime: initTime,
+      initialStaffId: initStaffId,
+      professionisti: staffList,
+      servizi: serviziList,
+      piatti: piattiList,
+      prodotti: prodottiList,
+    } = latestPropsRef.current;
+
     setClientSearchQuery('');
     setIsClientSearchOpen(false);
     setShowQuickAddClient(false);
     setQuickError(null);
     setRemovedClient(null);
 
-    if (initialData) {
-      setSelectedClienteId(initialData.id_rubrica || null);
-      setSelectedStaffId(initialData.id_professionista || null);
-      setTitolo(initialData.titolo || '');
-      setNote(initialData.note || '');
-      setStato((initialData.stato as any) || 'pending');
+    if (data) {
+      setSelectedClienteId(data.id_rubrica || null);
+      setSelectedStaffId(data.id_professionista || null);
+      setTitolo(data.titolo || '');
+      setNote(data.note || '');
+      setStato((data.stato as any) || 'pending');
 
-      if (initialData.tms_inizio) {
-        const d = new Date(initialData.tms_inizio);
+      if (data.tms_inizio) {
+        const d = new Date(data.tms_inizio);
         const y = d.getFullYear();
         const m = String(d.getMonth() + 1).padStart(2, '0');
         const day = String(d.getDate()).padStart(2, '0');
@@ -178,17 +229,17 @@ export default function PrenotazioneDrawer({
       }
 
       // Map items (retrocompatibilità e supporto comande/carrelli)
-      if (initialData.items && initialData.items.length > 0) {
-        const mappedItems: ItemLine[] = initialData.items.map((it) => {
+      if (data.items && data.items.length > 0) {
+        const mappedItems: ItemLine[] = data.items.map((it) => {
           let itemTitle = `Item #${it.id_item}`;
           if (it.tipo === 'piatto') {
-            const f = piatti?.find((p) => p.id === it.id_item);
+            const f = piattiList?.find((p) => p.id === it.id_item);
             if (f) itemTitle = f.titolo;
           } else if (it.tipo === 'prodotto') {
-            const f = prodotti?.find((pr) => pr.id === it.id_item);
+            const f = prodottiList?.find((pr) => pr.id === it.id_item);
             if (f) itemTitle = f.titolo;
           } else {
-            const f = servizi.find((s) => s.id === it.id_item);
+            const f = serviziList.find((s) => s.id === it.id_item);
             if (f) itemTitle = f.titolo;
           }
 
@@ -208,19 +259,19 @@ export default function PrenotazioneDrawer({
           0
         );
         if (
-          initialData.totale !== null &&
-          initialData.totale !== undefined &&
-          Math.abs(Number(initialData.totale) - mappedSum) > 0.005
+          data.totale !== null &&
+          data.totale !== undefined &&
+          Math.abs(Number(data.totale) - mappedSum) > 0.005
         ) {
-          setManualTotalPrice(Number(initialData.totale).toFixed(2));
+          setManualTotalPrice(Number(data.totale).toFixed(2));
         } else {
           setManualTotalPrice(null);
         }
       } else {
         setItems([]);
         setManualTotalPrice(
-          initialData.totale !== null && initialData.totale !== undefined && Number(initialData.totale) > 0
-            ? Number(initialData.totale).toFixed(2)
+          data.totale !== null && data.totale !== undefined && Number(data.totale) > 0
+            ? Number(data.totale).toFixed(2)
             : null
         );
       }
@@ -228,17 +279,17 @@ export default function PrenotazioneDrawer({
       // Create new
       setSelectedClienteId(null);
       setSelectedStaffId(
-        initialStaffId !== undefined
-          ? initialStaffId
-          : professionisti.length > 0
-          ? professionisti[0].id
+        initStaffId !== undefined
+          ? initStaffId
+          : staffList.length > 0
+          ? staffList[0].id
           : null
       );
       setTitolo('');
       setNote('');
       setStato('pending');
-      setDateStr(initialDate || new Date().toISOString().slice(0, 10));
-      setTimeStr(initialTime || '09:00');
+      setDateStr(initDate || new Date().toISOString().slice(0, 10));
+      setTimeStr(initTime || '09:00');
       setItems([]);
       setManualTotalPrice(null);
     }
@@ -251,7 +302,7 @@ export default function PrenotazioneDrawer({
     slotsLockRef.current = false;
     setIsSubmitting(false);
     setIsDeleting(false);
-  }, [initialData, isOpen, initialDate, initialTime, initialStaffId, professionisti, servizi, piatti, prodotti, mode]);
+  }, [isOpen, initKey]);
 
   // Filtro Servizi dedicati per l'operatore selezionato (Risoluzione Bug 2)
   const availableServizi = useMemo(() => {
