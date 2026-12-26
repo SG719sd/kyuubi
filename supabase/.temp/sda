@@ -1,0 +1,83 @@
+insert into public.piatti (
+    id_hub,
+    titolo,
+    categoria,
+    descrizione,
+    ingredienti,
+    allergeni,
+    prezzo,
+    ordine,
+    note,
+    pubblico
+)
+values
+    -- Foglio 1: Drink List - Cocktail
+    ('uuid', 'Aperol Spritz', 'Cocktail', 'Drink List', 'Aperol, Prosecco', null, 7.00, 1, 'Foglio 1: Drink List', true),
+    ('uuid', 'Insule Sicilian', 'Cocktail', 'Drink List', 'Gin, Fever-Tree Mediterranean', null, 11.00, 2, 'Foglio 1: Drink List', true),
+    ('uuid', 'Insule Saline', 'Cocktail', 'Drink List', 'Gin, Fever-Tree Indian', null, 12.00, 3, 'Foglio 1: Drink List', true),
+    ('uuid', 'Bombay', 'Cocktail', 'Drink List', 'Gin, Fever-Tree Indian', null, 8.00, 4, 'Foglio 1: Drink List', true),
+    ('uuid', 'Tanqueray', 'Cocktail', 'Drink List', 'Gin, Fever-Tree Indian', null, 8.00, 5, 'Foglio 1: Drink List', true),
+    ('uuid', 'Campari Spritz', 'Cocktail', 'Drink List', 'Campari, Prosecco', null, 7.00, 6, 'Foglio 1: Drink List', true),
+    ('uuid', 'Negroni', 'Cocktail', 'Drink List', 'Gin, Campari, vermouth rosso', null, 8.00, 7, 'Foglio 1: Drink List', true),
+    ('uuid', 'Americano', 'Cocktail', 'Drink List', 'Campari, vermouth rosso', null, 7.00, 8, 'Foglio 1: Drink List', true),
+    ('uuid', 'Moscow Mule', 'Cocktail', 'Drink List', 'Vodka', null, 8.00, 9, 'Foglio 1: Drink List', true),
+    ('uuid', 'Negroni Sbagliato', 'Cocktail', 'Drink List', 'Campari, vermouth, spumante', 'Solfiti', 8.00, 10, 'Foglio 1: Drink List', true),
+    ('uuid', 'Hugo Spritz', 'Cocktail', 'Drink List', 'Prosecco, sambuco', 'Solfiti', 7.00, 11, 'Foglio 1: Drink List', true),
+    ('uuid', 'London Mule', 'Cocktail', 'Drink List', 'Gin', null, 8.00, 12, 'Foglio 1: Drink List', true),
+    ('uuid', 'Margarita', 'Cocktail', 'Drink List', 'Tequila Espolòn, triple sec', null, 9.00, 13, 'Foglio 1: Drink List', true),
+    ('uuid', 'Paloma', 'Cocktail', 'Drink List', 'Tequila Espolòn', null, 9.00, 14, 'Foglio 1: Drink List', true),
+    ('uuid', 'Limoncello Spritz', 'Cocktail', 'Drink List', 'Limoncello, Prosecco', 'Solfiti', 7.00, 15, 'Foglio 1: Drink List', true),
+
+    -- Foglio 2: Cocktail a base di rum
+    ('uuid', 'Mojito', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, lime, hierbabuena, zucchero, soda', null, 7.00, 16, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Cuba Libre', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum, cola, lime', null, 6.00, 17, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Daiquirí', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, lime, zucchero', null, 8.00, 18, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Ron Collins', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, limone, zucchero, soda', null, 8.00, 19, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'El Presidente', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum, vermouth bianco, curaçao, granatina', null, 9.00, 20, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Mary Pickford', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, ananas, granatina, maraschino', null, 9.00, 21, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Hotel Nacional', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum añejo, ananas, lime, liquore all albicocca', null, 9.00, 22, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Hemingway Special', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, pompelmo, lime, maraschino', null, 9.00, 23, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Daiquirí Floridita', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum bianco, lime, zucchero, maraschino', null, 9.00, 24, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Canchánchara', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum, miele, lime', null, 8.00, 25, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Saoco', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum, acqua di cocco, lime', null, 8.00, 26, 'Foglio 2: Cocktail a base di rum', true),
+    ('uuid', 'Mulata', 'Cocktail a base di rum', 'Ingredienti principali e prezzi', 'rum añejo, crème de cacao, lime', null, 9.00, 27, 'Foglio 2: Cocktail a base di rum', true),
+
+    -- Foglio 3: Coctelería Cubana
+    ('uuid', 'Mojito Clásico', 'Coctelería Cubana - Los Clásicos', 'El arte del ron cubano.', 'Ron, lime, hierbabuena, azúcar, soda', null, 7.00, 28, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Cuba Libre (Cubana)', 'Coctelería Cubana - Los Clásicos', 'El arte del ron cubano.', 'Ron, Coca-Cola, lime', null, 6.00, 29, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Daiquirí (Cubana)', 'Coctelería Cubana - Los Clásicos', 'El arte del ron cubano.', 'Ron, lime, azúcar', null, 8.00, 30, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Ron Collins (Cubana)', 'Coctelería Cubana - Los Clásicos', 'El arte del ron cubano.', 'Ron, limón, azúcar, soda', null, 8.00, 31, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'El Presidente (Cubana)', 'Coctelería Cubana - La Habana de los años 30', 'El arte del ron cubano.', 'Ron, vermut blanco, curaçao, granadina', null, 9.00, 32, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Mary Pickford (Cubana)', 'Coctelería Cubana - La Habana de los años 30', 'El arte del ron cubano.', 'Ron, piña, granadina, maraschino', null, 9.00, 33, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Hotel Nacional (Cubana)', 'Coctelería Cubana - La Habana de los años 30', 'El arte del ron cubano.', 'Ron añejo, piña, lime, licor de albaricoque', null, 10.00, 34, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Hemingway Special (Cubana)', 'Coctelería Cubana - La Habana de los años 30', 'El arte del ron cubano.', 'Ron, pomelo, lime, maraschino', null, 9.00, 35, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Daiquirí Floridita (Cubana)', 'Coctelería Cubana - La Habana de los años 30', 'El arte del ron cubano.', 'Ron, lime, azúcar, maraschino', null, 9.00, 36, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Canchánchara (Cubana)', 'Coctelería Cubana - Raíces Cubanas', 'El arte del ron cubano.', 'Ron, miel, lime', null, 8.00, 37, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Saoco (Cubana)', 'Coctelería Cubana - Raíces Cubanas', 'El arte del ron cubano.', 'Ron, agua de coco, lime', null, 8.00, 38, 'Foglio 3: Coctelería Cubana', true),
+    ('uuid', 'Mulata (Cubana)', 'Coctelería Cubana - Raíces Cubanas', 'El arte del ron cubano.', 'Ron añejo, licor de cacao, lime, azúcar', null, 9.00, 39, 'Foglio 3: Coctelería Cubana', true),
+
+    -- Foglio 4: Carta dei Vini (solo calice)
+    ('uuid', 'D.Zero (Calice)', 'Vini - Gli Spumanti', 'Milazzo · Metodo Classico Rosé Pas Dosé', 'Metodo Classico Rosé Pas Dosé', 'Solfiti', 11.00, 40, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Frabolla Brut Rosé (Calice)', 'Vini - Gli Spumanti', 'Akrolle · Frappato', 'Frappato', 'Solfiti', 7.00, 41, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Federico II Rex Sicilie (Calice)', 'Vini - Gli Spumanti', 'Milazzo · Metodo Classico (senza prezzo calice sul foglio)', 'Metodo Classico', 'Solfiti', 0.00, 42, 'Foglio 4: Enoteca Siciliana (calice non indicato)', true),
+    ('uuid', 'Bianco Maggiore (Calice)', 'Vini - I Bianchi', 'Rallo · Grillo', 'Grillo', 'Solfiti', 5.00, 43, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Grillo (Calice)', 'Vini - I Bianchi', 'Akrolle · Sicilia DOC', 'Grillo', 'Solfiti', 6.00, 44, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Bianco di Nera (Calice)', 'Vini - I Bianchi', 'Milazzo · Bianco frizzante', 'Bianco frizzante', 'Solfiti', 6.00, 45, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'La Cuba (Calice)', 'Vini - I Bianchi', 'Rallo · Grillo', 'Grillo', 'Solfiti', 7.00, 46, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Maria Costanza Bianco (Calice)', 'Vini - I Bianchi', 'Milazzo · Bianco fermo', 'Bianco fermo', 'Solfiti', 8.00, 47, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Rosé di Rosa (Calice)', 'Vini - I Rosati', 'Milazzo · Rosato frizzante', 'Rosato frizzante', 'Solfiti', 6.00, 48, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'La Clarissa (Calice)', 'Vini - I Rossi', 'Rallo · Syrah', 'Syrah', 'Solfiti', 5.00, 49, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Nero d Avola (Calice)', 'Vini - I Rossi', 'Akrolle · Sicilia DOC', 'Nero d Avola', 'Solfiti', 6.00, 50, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Frappato Vittoria (Calice)', 'Vini - I Rossi', 'Akrolle · Vittoria DOC', 'Frappato', 'Solfiti', 7.00, 51, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Rosso di Nera (Calice)', 'Vini - I Rossi', 'Milazzo · Rosso frizzante', 'Rosso frizzante', 'Solfiti', 6.00, 52, 'Foglio 4: Enoteca Siciliana (calice)', true),
+    ('uuid', 'Maria Costanza Rosso (Calice)', 'Vini - I Rossi', 'Milazzo · Rosso fermo', 'Rosso fermo', 'Solfiti', 11.00, 53, 'Foglio 4: Enoteca Siciliana (calice)', true);
+
+
+id,id_hub,sku,codice_a_barre,azienda_produttrice,brand,categoria,titolo,descrizione,immagine,prezzo_nuovo,prezzo_usato,prezzo_fornitore,prezzo_listino,aliquota_iva,ordine,quantita_nuovo,quantita_usato,quantita_alert,posizione_magazzino,tempo_minuti,is_active,note,preferito,created_at,updated_at,deleted_at,pubblico,prenotabile
+6,uuid,IT-DUST-100,null,null,I Tonsori,Volumizzanti,I Tonsori Dust - Cera in Polvere Volumizzante,"Polvere styling ad azione immediata per sollevare le radici, aumentare il corpo del capello e creare texture opaca.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/6_1797889541398.webp?t=1797889541624,25.00,0.00,0.00,50.00,22.00,5,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:45:42.713239+00,null,true,false
+7,uuid,IT-WET-100,null,null,I Tonsori,Styling & Cura,I Tonsori Wet - Pomata Effetto Bagnato,"Pasta modellante dall’effetto lucido e ordinato, ideale per pettinature classiche, slick back e controllo impeccabile.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/7_1797889559006.webp?t=1797889559243,25.00,0.00,0.00,50.00,22.00,6,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:46:00.045586+00,null,true,false
+8,uuid,IT-MIST-100,null,null,I Tonsori,Volumizzanti,I Tonsori Mist - Spray Sale Marino Volumizzante 100ml,"Spray texturizzante al sale marino per un effetto beach waves naturale, volume rapido e leggerezza quotidiana.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/8_1797889580643.webp?t=1797889580865,25.00,0.00,0.00,50.00,22.00,7,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:46:21.885808+00,null,true,false
+2,uuid,IT-BUTTER-100,null,null,I Tonsori,Styling & Cura,I Tonsori Butter - Burro Modellante 100ml,"Burro per capelli dalla texture ricca e cremosa, ideale per ammorbidire, disciplinare e dare definizione senza appesantire.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/2_1797889394593.webp?t=1797889395391,25.00,0.00,0.00,50.00,22.00,1,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:43:16.500957+00,null,true,false
+3,uuid,IT-CLAY-100,null,null,I Tonsori,Styling & Cura,I Tonsori Clay - Argilla Opaca Tenuta Forte,"Argilla modellante ad effetto matte con tenuta decisa e struttura naturale, perfetta per look scolpiti e duraturi.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/3_1797889436829.webp?t=1797889437297,25.00,0.00,0.00,50.00,22.00,2,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:43:58.026775+00,null,true,false
+4,uuid,IT-CURL-CREMA-150,null,null,I Tonsori,Ricci,I Tonsori Curl - Crema per Ricci 150ml,"Crema districante e idratante studiata per valorizzare i ricci, ridurre il crespo e mantenere elasticità tutto il giorno.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/4_1797889496419.webp?t=1797889496459,25.00,0.00,0.00,50.00,22.00,3,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:44:57.589479+00,null,true,false
+5,uuid,IT-CURL-GEL-100,null,null,I Tonsori,Ricci,I Tonsori Curl - Gel per Ricci 100ml,"Gel leggero a fissaggio elastico che definisce i boccoli con brillantezza controllata, senza lasciare residui rigidi.",https://sryoujjwhvsrcyyxfmns.supabase.co/storage/v1/object/public/hubs_media/uuid/prodotti/5_1797889524996.webp?t=1797889526532,25.00,0.00,0.00,50.00,22.00,4,0,0,10,null,0,true,null,false,2026-12-21 21:42:28.725589+00,2026-12-21 21:45:27.418166+00,null,true,false
