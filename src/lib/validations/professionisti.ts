@@ -9,7 +9,12 @@ export const professionistaSchema = z.object({
     .nullable()
     .transform((v) => (v && typeof v === 'string' && v.trim() !== '' ? v.trim() : null)),
   nome: z.string().min(2, 'Il nome deve avere almeno 2 caratteri').max(255),
-  ruolo: z.string().max(30).default('collaboratore'),
+  ruolo: z
+    .string()
+    .trim()
+    .max(30, 'Il ruolo può contenere al massimo 30 caratteri')
+    .default('collaboratore')
+    .transform((v) => v || 'collaboratore'),
   img_url: optionalSafeHttpUrlSchema(500, 'URL immagine non valido (ammessi solo http/https)'),
   note: z.string().max(500).nullable().optional(),
   colore: z.string().max(30).nullable().optional(),

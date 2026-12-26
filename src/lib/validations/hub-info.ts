@@ -13,6 +13,7 @@ export const updateHubGeneralSchema = z.object({
   provincia: z.string().max(10).nullable().optional(),
   sito_web: optionalSafeHttpUrlSchema(255, 'URL sito web non valido (usa http:// o https://)'),
   descrizione: z.string().max(1000).nullable().optional(),
+  note: z.string().max(500, 'Le note possono contenere al massimo 500 caratteri').nullable().optional(),
   orari_apertura: z.string().max(1000).nullable().optional(),
 });
 
@@ -52,6 +53,11 @@ export const createHubWizardSchema = updateHubGeneralSchema
     logo_url: z
       .string()
       .max(2_000_000, 'Il logo supera la dimensione massima consentita (2 MB).')
+      .nullable()
+      .optional(),
+    banner_url: z
+      .string()
+      .max(2_000_000, 'Il banner supera la dimensione massima consentita (2 MB).')
       .nullable()
       .optional(),
     accettaTermini: z.boolean().refine((v) => v === true, 'Devi accettare i Termini di Servizio'),

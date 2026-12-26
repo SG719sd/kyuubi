@@ -12,7 +12,7 @@ export interface HubContext {
   professionistaId: number;
   ruolo: string;
   admin: boolean;   // Colonna booleana DB 'admin'
-  isAdmin: boolean; // TRUE se admin === true OPPURE ruolo === 'admin'
+  isAdmin: boolean; // TRUE unicamente se admin === true (o proprietario dell'Hub)
 }
 
 interface ProfQueryData {
@@ -66,11 +66,16 @@ export const getHubContext = cache(async (slugOrId?: string): Promise<HubContext
       hProxySig
     )
   ) {
+    let decodedRuolo = hRuolo || '';
+    if (hRuolo) {
+      try {
+        decodedRuolo = decodeURIComponent(hRuolo);
+      } catch {
+        decodedRuolo = hRuolo;
+      }
+    }
+
     const isBooleanoAdmin = hAdmin === 'true';
-    const ruoloLower = (hRuolo || '').toLowerCase();
-    const hasWritePermissions =
-      isBooleanoAdmin ||
-      ['admin', 'amministratore', 'titolare', 'owner', 'gestore'].includes(ruoloLower);
 
     let decodedHubNome = '';
     if (hNome) {
@@ -88,9 +93,9 @@ export const getHubContext = cache(async (slugOrId?: string): Promise<HubContext
       hubNome: decodedHubNome || undefined,
       hubActive: hActive !== null ? hActive !== 'false' : undefined,
       professionistaId: parsedProfId,
-      ruolo: hRuolo || 'collaboratore',
+      ruolo: decodedRuolo || 'collaboratore',
       admin: isBooleanoAdmin,
-      isAdmin: hasWritePermissions,
+      isAdmin: isBooleanoAdmin,
     };
   }
 
@@ -130,10 +135,6 @@ export const getHubContext = cache(async (slugOrId?: string): Promise<HubContext
     if (!prof && !isOwner) return null;
 
     const isBooleanoAdmin = Boolean(prof?.admin) || isOwner;
-    const ruoloLower = prof?.ruolo ? prof.ruolo.toLowerCase() : (isOwner ? 'admin' : '');
-    const hasWritePermissions =
-      isBooleanoAdmin ||
-      ['admin', 'amministratore', 'titolare', 'owner', 'gestore'].includes(ruoloLower);
 
     return {
       userId: user.id,
@@ -144,7 +145,7 @@ export const getHubContext = cache(async (slugOrId?: string): Promise<HubContext
       professionistaId: prof?.id || 0,
       ruolo: prof?.ruolo || (isOwner ? 'admin' : 'collaboratore'),
       admin: isBooleanoAdmin,
-      isAdmin: hasWritePermissions,
+      isAdmin: isBooleanoAdmin,
     };
   }
 

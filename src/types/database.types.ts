@@ -153,6 +153,7 @@ export type Database = {
       }
       hubs: {
         Row: {
+          banner_url: string | null
           cap: string | null
           categoria: string
           citta: string | null
@@ -185,6 +186,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
+          banner_url?: string | null
           cap?: string | null
           categoria?: string
           citta?: string | null
@@ -217,6 +219,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
+          banner_url?: string | null
           cap?: string | null
           categoria?: string
           citta?: string | null

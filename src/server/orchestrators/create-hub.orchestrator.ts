@@ -52,15 +52,22 @@ export class CreateHubOrchestrator {
       provincia: validatedDto.provincia || null,
       sito_web: validatedDto.sito_web || null,
       descrizione: validatedDto.descrizione || null,
+      note: validatedDto.note?.trim() || null,
       is_active: true,
       is_visible: validatedDto.is_visible ?? true,
     });
 
-    // 2.1 Gestione Caricamento e Salvataggio Logo iniziale su Supabase Storage
-    if (validatedDto.logo_url) {
+    // 2.1 Gestione Caricamento e Salvataggio Logo e Banner iniziali su Supabase Storage
+    const uploadInitialImage = async (
+      rawValue: string | null | undefined,
+      field: "logo_url" | "banner_url",
+      buildPath: (filename: string) => string,
+      baseName: string,
+    ) => {
+      if (!rawValue) return;
       try {
-        if (validatedDto.logo_url.startsWith("data:")) {
-          const parts = validatedDto.logo_url.split(",");
+        if (rawValue.startsWith("data:")) {
+          const parts = rawValue.split(",");
           if (parts.length === 2) {
             const mimeMatch = parts[0].match(/^data:(image\/[a-z0-9.+-]+);base64$/i);
             const contentType = mimeMatch ? mimeMatch[1].toLowerCase() : "";
@@ -68,23 +75,39 @@ export class CreateHubOrchestrator {
             if (ext) {
               const buffer = Buffer.from(parts[1], "base64");
               if (buffer.byteLength > 0 && buffer.byteLength <= MAX_LOGO_BYTES) {
-                const storagePath = getHubStoragePath.logo(hub.id, `logo.${ext}`);
+                const storagePath = buildPath(`${baseName}.${ext}`);
                 const uploadRes = await StorageService.uploadFile(storagePath, buffer, contentType);
                 if (uploadRes.url) {
-                  await HubInfoRepository.updateHub(hub.id, { logo_url: uploadRes.url });
-                  hub.logo_url = uploadRes.url;
+                  await HubInfoRepository.updateHub(hub.id, { [field]: uploadRes.url });
+                  hub[field] = uploadRes.url;
                 }
               }
             }
           }
-        } else if (isSafeHttpUrl(validatedDto.logo_url)) {
-          await HubInfoRepository.updateHub(hub.id, { logo_url: validatedDto.logo_url.trim() });
-          hub.logo_url = validatedDto.logo_url.trim();
+        } else if (isSafeHttpUrl(rawValue)) {
+          const trimmed = rawValue.trim();
+          await HubInfoRepository.updateHub(hub.id, { [field]: trimmed });
+          hub[field] = trimmed;
         }
       } catch (err: any) {
-        console.warn("Avviso durante l'upload del logo dell'Hub su storage:", err?.message);
+        console.warn(`Avviso durante l'upload di ${field} dell'Hub su storage:`, err?.message);
       }
-    }
+    };
+
+    await Promise.all([
+      uploadInitialImage(
+        validatedDto.logo_url,
+        "logo_url",
+        (filename) => getHubStoragePath.logo(hub.id, filename),
+        "logo",
+      ),
+      uploadInitialImage(
+        validatedDto.banner_url,
+        "banner_url",
+        (filename) => getHubStoragePath.banner(hub.id, filename),
+        "banner",
+      ),
+    ]);
 
     // 3. Gestione del Professionista associato (Proprietario & Admin)
     // Nota: Il database potrebbe avere un trigger AFTER INSERT su hubs che crea già il professionista titolare.

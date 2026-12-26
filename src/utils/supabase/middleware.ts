@@ -186,7 +186,7 @@ export async function updateSession(request: NextRequest) {
         verifiedHeaders.set('x-hub-nome', encodeURIComponent(profAccess.hubs?.nome || ''));
         verifiedHeaders.set('x-hub-active', String(profAccess.hubs?.is_active !== false));
         verifiedHeaders.set('x-professionista-id', String(profAccess.id));
-        verifiedHeaders.set('x-professionista-ruolo', profAccess.ruolo || '');
+        verifiedHeaders.set('x-professionista-ruolo', encodeURIComponent(profAccess.ruolo || ''));
         verifiedHeaders.set('x-professionista-admin', String(isAdminBool));
 
         // Preserviamo eventuali cookie di sessione aggiornati nella risposta precedente

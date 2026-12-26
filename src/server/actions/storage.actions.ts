@@ -14,6 +14,7 @@ const ALLOWED_IMAGE_MIMES = new Set([
 ]);
 const ALLOWED_FOLDERS = new Set([
   'logo',
+  'banner',
   'piatti',
   'prodotti',
   'servizi',

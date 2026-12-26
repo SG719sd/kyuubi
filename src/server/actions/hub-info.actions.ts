@@ -36,6 +36,18 @@ export async function updateHubLogoAction(slugHub: string, logoUrl: string | nul
   }
 }
 
+export async function updateHubBannerAction(slugHub: string, bannerUrl: string | null) {
+  try {
+    const ctx = await requireHubAdmin(slugHub);
+    await HubInfoService.updateBanner(ctx.hubId, bannerUrl);
+    revalidatePath(`/dashboard/hubs/${slugHub}`);
+    revalidatePath(`/dashboard/hubs/${slugHub}/gestione/info`);
+    return { success: true };
+  } catch (err: any) {
+    return { success: false, error: err.message || 'Errore durante l\'aggiornamento del banner' };
+  }
+}
+
 export async function updateHubGeneralAction(slugHub: string, formData: UpdateHubGeneralInput) {
   try {
     // 1. Guard Security: Solo gli Admin possono modificare l'Hub

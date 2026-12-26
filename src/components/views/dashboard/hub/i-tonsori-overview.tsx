@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { Plus_Jakarta_Sans, Playfair_Display } from "next/font/google";
 import { HubLogoUploader } from "@/components/views/dashboard/hub-logo-uploader";
@@ -40,7 +41,9 @@ export interface HubOverviewData {
   slug: string;
   nome: string;
   logo_url: string | null;
+  banner_url?: string | null;
   descrizione?: string | null;
+  note?: string | null;
   is_visible: boolean | null;
   is_active: boolean | null;
   has_services?: boolean | null;
@@ -184,6 +187,18 @@ export function ITonsoriOverview({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 lg:pb-12 space-y-8">
         {/* TOP HUB CARD */}
         <section className="bg-white dark:bg-[#15181e] border border-[#e8e6df] dark:border-[#252a36] rounded-2xl sm:rounded-3xl p-5 sm:p-7 space-y-5">
+          {hub.banner_url && (
+            <div className="relative w-full aspect-[16/5] min-h-[120px] max-h-[240px] rounded-2xl overflow-hidden border border-[#e8e6df] dark:border-[#252a36]">
+              <Image
+                src={hub.banner_url}
+                alt={`Banner ${hub.nome}`}
+                fill
+                sizes="(max-width: 1280px) 100vw, 1200px"
+                unoptimized
+                className="object-cover"
+              />
+            </div>
+          )}
           <div className="flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <BackButton variant="surface" />
@@ -243,6 +258,12 @@ export function ITonsoriOverview({
               {hub.descrizione && (
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 max-w-2xl line-clamp-2">
                   {hub.descrizione}
+                </p>
+              )}
+              {hub.note && (
+                <p className="text-xs text-slate-500 dark:text-slate-400 max-w-2xl whitespace-pre-wrap">
+                  <span className="font-semibold text-[#8c7120] dark:text-[#d4af37] mr-1.5">Note:</span>
+                  {hub.note}
                 </p>
               )}
               <HubShareActions slug={hub.slug} nome={hub.nome} variant="tonsori" />

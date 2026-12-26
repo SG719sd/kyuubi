@@ -5,7 +5,7 @@ import Image from 'next/image';
 import { useRouter } from 'next/navigation';
 import { createHubWizardAction } from '@/server/actions/hub.actions';
 import { CreateHubWizardDTO } from '@/types';
-import { compressAndConvertToWebP, MAX_INLINE_LOGO_BYTES } from '@/lib/image-optimizer';
+import { compressAndConvertToWebP, MAX_INLINE_BANNER_BYTES, MAX_INLINE_LOGO_BYTES } from '@/lib/image-optimizer';
 import { useToast } from '@/components/ui/feedback-provider';
 import { 
   Building2, 
@@ -39,12 +39,14 @@ const INITIAL_FORM: CreateHubWizardDTO = {
   has_booking: true,
   is_visible: true,
   logo_url: '',
+  banner_url: '',
   indirizzo: '',
   citta: '',
   cap: '',
   provincia: '',
   sito_web: '',
   descrizione: '',
+  note: '',
   ragione_sociale: '',
   partita_iva: '',
   codice_fiscale: '',
@@ -63,6 +65,7 @@ export function WizardClient() {
   const [formData, setFormData] = useState<CreateHubWizardDTO>(INITIAL_FORM);
   const [loading, setLoading] = useState<boolean>(false);
   const [compressingLogo, setCompressingLogo] = useState<boolean>(false);
+  const [compressingBanner, setCompressingBanner] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const submitLockRef = useRef(false);
 
@@ -109,6 +112,38 @@ export function WizardClient() {
     } catch (err: any) {
       setErrorMsg(err.message || 'Errore nella compressione dell\'immagine.');
       setCompressingLogo(false);
+    } finally {
+      e.target.value = '';
+    }
+  }
+
+  async function handleBannerSelect(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setCompressingBanner(true);
+    setErrorMsg(null);
+
+    try {
+      const webpBlob = await compressAndConvertToWebP(
+        file,
+        1600,
+        900,
+        0.82,
+        MAX_INLINE_BANNER_BYTES
+      );
+
+      const reader = new FileReader();
+      reader.readAsDataURL(webpBlob);
+      reader.onloadend = () => {
+        updateField('banner_url', reader.result as string);
+        setCompressingBanner(false);
+      };
+    } catch (err: any) {
+      setErrorMsg(err.message || 'Errore nella compressione del banner.');
+      setCompressingBanner(false);
+    } finally {
+      e.target.value = '';
     }
   }
 
@@ -116,7 +151,7 @@ export function WizardClient() {
   const isStep5Valid = Boolean(formData.accettaTermini && formData.accettaPrivacy);
 
   async function handleSubmit() {
-    if (submitLockRef.current || compressingLogo) return;
+    if (submitLockRef.current || compressingLogo || compressingBanner) return;
 
     submitLockRef.current = true;
     setLoading(true);
@@ -305,6 +340,59 @@ export function WizardClient() {
                 </div>
               </div>
             </div>
+
+            {/* SEZIONE BANNER */}
+            <div>
+              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase">
+                Banner Hub (Convertito in WebP)
+              </label>
+
+              <div className="space-y-3 p-4 border border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50 dark:bg-slate-950 min-w-0">
+                <div className="relative w-full aspect-[16/5] min-h-[110px] max-h-[190px] rounded-2xl bg-slate-200 dark:bg-slate-800 flex items-center justify-center overflow-hidden border border-slate-300 dark:border-slate-700">
+                  {formData.banner_url ? (
+                    <>
+                      <Image
+                        src={formData.banner_url}
+                        alt="Banner Hub"
+                        fill
+                        sizes="(max-width: 768px) 100vw, 680px"
+                        unoptimized
+                        className="object-cover"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => updateField('banner_url', '')}
+                        className="absolute top-2 right-2 p-1.5 bg-red-500/80 hover:bg-red-500 text-white rounded-full backdrop-blur-sm"
+                        title="Rimuovi banner"
+                      >
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </>
+                  ) : compressingBanner ? (
+                    <Loader2 className="w-6 h-6 animate-spin text-sky-500" />
+                  ) : (
+                    <ImageIcon className="w-7 h-7 text-slate-400" />
+                  )}
+                </div>
+
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <label className="inline-flex items-center gap-2 px-4 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-sky-500 text-slate-700 dark:text-slate-300 text-xs font-bold rounded-xl cursor-pointer shadow-sm transition-all w-fit">
+                    <Upload className="w-4 h-4 text-sky-500" />
+                    <span>{compressingBanner ? 'Ottimizzazione in corso...' : 'Seleziona Banner'}</span>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      disabled={compressingBanner}
+                      onChange={handleBannerSelect}
+                      className="hidden"
+                    />
+                  </label>
+                  <p className="text-[11px] text-slate-500 break-words">
+                    Verrà salvato nel bucket: <code className="text-slate-600 dark:text-slate-400 break-all">hubs_media/{'{vero_id_hub}'}/banner/banner.webp</code>
+                  </p>
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
@@ -488,6 +576,21 @@ export function WizardClient() {
             </div>
 
             <div>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">Note</label>
+                <span className="text-[11px] text-slate-400 tabular-nums">{(formData.note || '').length}/500</span>
+              </div>
+              <textarea
+                value={formData.note || ''}
+                onChange={(e) => updateField('note', e.target.value)}
+                rows={3}
+                maxLength={500}
+                placeholder="Aggiungi eventuali note sull'Hub..."
+                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm"
+              />
+            </div>
+
+            <div>
               <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">Sito Web</label>
               <input
                 type="url"
@@ -574,6 +677,20 @@ export function WizardClient() {
             </div>
 
             <div className="space-y-4 text-xs">
+              {/* BANNER PREVIEW */}
+              {formData.banner_url && (
+                <div className="relative w-full aspect-[16/5] min-h-[100px] max-h-[180px] rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800">
+                  <Image
+                    src={formData.banner_url}
+                    alt="Banner"
+                    fill
+                    sizes="(max-width: 768px) 100vw, 680px"
+                    unoptimized
+                    className="object-cover"
+                  />
+                </div>
+              )}
+
               {/* BRAND & LOGO */}
               <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-start sm:items-center gap-4 min-w-0">
                 {formData.logo_url ? (
@@ -651,13 +768,14 @@ export function WizardClient() {
                 </div>
               </div>
 
-              {/* DETTAGLI LOCALITÀ & FATTURAZIONE */}
-              {(formData.indirizzo || formData.citta || formData.ragione_sociale) && (
+              {/* DETTAGLI LOCALITÀ, NOTE & FATTURAZIONE */}
+              {(formData.indirizzo || formData.citta || formData.note || formData.ragione_sociale) && (
                 <div className="p-4 bg-slate-50 dark:bg-slate-950 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-2">
                   <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block mb-1">
-                    Sede & Fatturazione
+                    Sede, Note & Fatturazione
                   </span>
                   {formData.indirizzo && <p><strong className="text-slate-600 dark:text-slate-400">Indirizzo:</strong> {formData.indirizzo} {formData.citta && `, ${formData.citta}`}</p>}
+                  {formData.note && <p className="whitespace-pre-wrap"><strong className="text-slate-600 dark:text-slate-400">Note:</strong> {formData.note}</p>}
                   {formData.ragione_sociale && <p><strong className="text-slate-600 dark:text-slate-400">Ragione Sociale:</strong> {formData.ragione_sociale}</p>}
                   {formData.partita_iva && <p><strong className="text-slate-600 dark:text-slate-400">Partita IVA:</strong> <code className="font-mono">{formData.partita_iva}</code></p>}
                 </div>
@@ -672,7 +790,7 @@ export function WizardClient() {
             <button
               type="button"
               onClick={() => setStep((s) => s - 1)}
-              disabled={loading || compressingLogo}
+              disabled={loading || compressingLogo || compressingBanner}
               className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 text-xs font-bold rounded-xl flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none"
             >
               <ArrowLeft className="w-4 h-4" /> Indietro
@@ -683,7 +801,7 @@ export function WizardClient() {
             <button
               type="button"
               onClick={() => setStep((s) => s + 1)}
-              disabled={(step === 1 && !isStep1Valid) || (step === 5 && !isStep5Valid) || compressingLogo || loading}
+              disabled={(step === 1 && !isStep1Valid) || (step === 5 && !isStep5Valid) || compressingLogo || compressingBanner || loading}
               className="px-5 py-2.5 bg-sky-600 hover:bg-sky-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-bold rounded-xl flex items-center gap-2 shadow-md shadow-sky-500/20"
             >
               Avanti <ArrowRight className="w-4 h-4" />
@@ -692,7 +810,7 @@ export function WizardClient() {
             <button
               type="button"
               onClick={handleSubmit}
-              disabled={loading || compressingLogo}
+              disabled={loading || compressingLogo || compressingBanner}
               className="w-full sm:w-auto justify-center px-6 py-3 bg-gradient-to-r from-sky-600 to-blue-600 hover:from-sky-500 hover:to-blue-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:pointer-events-none text-white text-xs font-black rounded-xl flex items-center gap-2 shadow-lg shadow-sky-500/20"
             >
               {loading ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}

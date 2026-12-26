@@ -124,6 +124,7 @@ export default function ProfessionistaDrawer({
         ...form,
         id_hub: hubId,
         id_user: form.id_user.trim() ? form.id_user.trim() : null,
+        ruolo: form.ruolo.trim() || "collaboratore",
         img_url: form.img_url.trim() || null,
         note: form.note.trim() || null,
         colore: form.colore.trim() || null,
@@ -326,18 +327,35 @@ export default function ProfessionistaDrawer({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1.5">
-                Ruolo
-              </label>
-              <select
+              <div className="flex items-center justify-between mb-1.5">
+                <label
+                  htmlFor="prof-ruolo"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Ruolo
+                </label>
+                <span className="text-[10px] text-slate-400 tabular-nums">
+                  {form.ruolo.length}/30
+                </span>
+              </div>
+              <input
+                id="prof-ruolo"
+                type="text"
+                list="prof-ruolo-suggestions"
+                maxLength={30}
                 value={form.ruolo}
                 onChange={(e) => setForm({ ...form, ruolo: e.target.value })}
+                placeholder="es. Barbiere, Estetista, Receptionist, Titolare..."
                 className="w-full border border-slate-200 dark:border-slate-800 p-2.5 rounded-xl text-xs bg-white dark:bg-slate-950 text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 transition-all"
-              >
-                <option value="collaboratore">Collaboratore</option>
-                <option value="Titolare">Titolare</option>
-                <option value="admin">Admin</option>
-              </select>
+              />
+              <datalist id="prof-ruolo-suggestions">
+                <option value="Collaboratore" />
+                <option value="Titolare" />
+                <option value="Admin" />
+              </datalist>
+              <p className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">
+                Puoi inserire qualsiasi ruolo personalizzato. Per i permessi amministrativi usa la spunta &ldquo;Ruolo Amministratore&rdquo; qui sotto.
+              </p>
             </div>
 
             {/* Selection Colore identificativo */}

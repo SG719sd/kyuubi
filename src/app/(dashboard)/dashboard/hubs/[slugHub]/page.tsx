@@ -1,4 +1,5 @@
 import React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getCurrentUser } from "@/utils/supabase/server";
@@ -181,6 +182,19 @@ const management3Modules = [
     <div className="container mx-auto max-w-7xl px-4 sm:px-6 lg:px-8 py-6 space-y-8">
       {/* HERO HEADER HUB */}
       <div className="relative overflow-hidden bg-gradient-to-br from-indigo-900 via-slate-900 to-indigo-950 text-white rounded-3xl p-6 sm:p-8 md:p-10 shadow-xl border border-indigo-500/20">
+        {hub.banner_url && (
+          <>
+            <Image
+              src={hub.banner_url}
+              alt={`Banner ${hub.nome}`}
+              fill
+              sizes="(max-width: 1280px) 100vw, 1280px"
+              unoptimized
+              className="object-cover object-center opacity-35 pointer-events-none"
+            />
+            <div className="absolute inset-0 bg-gradient-to-br from-indigo-950/85 via-slate-950/75 to-indigo-950/90 pointer-events-none" />
+          </>
+        )}
         {/* Pulsante Torna Indietro */}
         <div className="mb-6 relative z-10">
           <BackButton />
@@ -280,6 +294,13 @@ const management3Modules = [
             </div>
           )}
         </div>
+
+        {hub.note && (
+          <div className="mt-4 pt-4 border-t border-white/10 text-xs text-indigo-100/80 relative z-10 whitespace-pre-wrap">
+            <span className="font-bold uppercase tracking-wider text-indigo-300 mr-2">Note:</span>
+            {hub.note}
+          </div>
+        )}
 
         {/* Decorazioni di Sfondo Hero */}
         <div className="absolute -top-24 -right-24 w-96 h-96 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />

@@ -28,6 +28,7 @@ import {
   LayoutGrid,
 } from "lucide-react";
 import { PALETTE_OPTIONS, TYPE_OPTIONS } from "@/utils/constants/dropdown";
+import { HubBannerUploader } from "@/components/views/dashboard/hub-banner-uploader";
 
 type HubRow = Database["public"]["Tables"]["hubs"]["Row"];
 type BillingRow = Database["public"]["Tables"]["hub_billing_info"]["Row"];
@@ -66,6 +67,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
     provincia: initialData.hub.provincia || "",
     sito_web: initialData.hub.sito_web || "",
     descrizione: initialData.hub.descrizione || "",
+    note: initialData.hub.note || "",
     orari_apertura: initialData.hub.orari_apertura || "",
   });
 
@@ -455,6 +457,23 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
             </div>
 
             <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
+              <div className="mb-3">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Immagine Banner Hub
+                </label>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  L&apos;immagine viene ottimizzata in WebP e salvata automaticamente al caricamento o alla rimozione.
+                </p>
+              </div>
+              <HubBannerUploader
+                hubId={initialData.hub.id}
+                slugHub={slugHub}
+                currentBannerUrl={initialData.hub.banner_url || null}
+                isAdmin={isAdmin}
+              />
+            </div>
+
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
               <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
                 Descrizione Hub
               </label>
@@ -465,6 +484,28 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                 value={general.descrizione}
                 onChange={(e) =>
                   setGeneral({ ...general, descrizione: e.target.value })
+                }
+              />
+            </div>
+
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
+              <div className="flex items-center justify-between mb-2">
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Note Hub
+                </label>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  {general.note.length}/500
+                </span>
+              </div>
+              <textarea
+                disabled={!isAdmin}
+                rows={3}
+                maxLength={500}
+                placeholder="Aggiungi eventuali note sull'Hub..."
+                className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all resize-none"
+                value={general.note}
+                onChange={(e) =>
+                  setGeneral({ ...general, note: e.target.value })
                 }
               />
             </div>

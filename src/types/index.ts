@@ -34,6 +34,7 @@ export interface Hub {
   cap?: string | null;
   provincia?: string | null;
   logo_url?: string | null;
+  banner_url?: string | null;
   sito_web?: string | null;
   links?: Record<string, unknown> | null;
   orari_apertura?: string | null;
@@ -63,12 +64,14 @@ export interface CreateHubWizardDTO {
   has_booking?: boolean;
   is_visible?: boolean;
   logo_url?: string;
+  banner_url?: string;
   indirizzo?: string;
   citta?: string;
   cap?: string;
   provincia?: string;
   sito_web?: string;
   descrizione?: string;
+  note?: string;
   ragione_sociale?: string;
   partita_iva?: string;
   codice_fiscale?: string;

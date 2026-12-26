@@ -19,7 +19,10 @@ export class HubInfoService {
 
   static async updateGeneralInfo(hubId: string, input: UpdateHubGeneralInput) {
     const validated = updateHubGeneralSchema.parse(input);
-    return await HubInfoRepository.updateHub(hubId, validated);
+    return await HubInfoRepository.updateHub(hubId, {
+      ...validated,
+      note: validated.note?.trim() || null,
+    });
   }
 
   static async updateBillingInfo(hubId: string, input: UpdateHubBillingInput) {
@@ -50,6 +53,19 @@ export class HubInfoService {
     const updated = await HubInfoRepository.updateHub(hubId, { logo_url: formattedUrl });
     if (hub?.logo_url && hub.logo_url !== formattedUrl) {
       StorageService.cleanupOldMedia(hub.logo_url, formattedUrl);
+    }
+    return updated;
+  }
+
+  static async updateBanner(hubId: string, bannerUrl: string | null) {
+    const formattedUrl = bannerUrl && bannerUrl.trim() ? bannerUrl.trim() : null;
+    if (formattedUrl && !isSafeHttpUrl(formattedUrl)) {
+      throw new Error('URL banner non valido (ammessi solo http/https)');
+    }
+    const hub = await HubInfoRepository.getHubById(hubId);
+    const updated = await HubInfoRepository.updateHub(hubId, { banner_url: formattedUrl });
+    if (hub?.banner_url && hub.banner_url !== formattedUrl) {
+      StorageService.cleanupOldMedia(hub.banner_url, formattedUrl);
     }
     return updated;
   }

@@ -106,7 +106,7 @@ export class HubRepository {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from('hubs')
-      .select('id, slug, nome, logo_url, categoria, descrizione, is_visible, is_active, has_services, has_products, has_dishes, has_booking, indirizzo, citta, email, telefono, sito_web')
+      .select('id, slug, nome, logo_url, banner_url, categoria, descrizione, note, is_visible, is_active, has_services, has_products, has_dishes, has_booking, indirizzo, citta, email, telefono, sito_web')
       .eq('id', hubId)
       .is('deleted_at', null)
       .maybeSingle();

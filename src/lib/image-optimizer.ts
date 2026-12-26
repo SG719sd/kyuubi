@@ -1,6 +1,7 @@
 export const MAX_IMAGE_SIZE_BYTES = 2 * 1024 * 1024; // 2 MB
 // Limite raw per invio Base64 in Server Action (~1.87 MB codificato, sotto il tetto di 2 MB)
 export const MAX_INLINE_LOGO_BYTES = 1_400_000;
+export const MAX_INLINE_BANNER_BYTES = 1_000_000;
 
 const MIN_COMPRESS_DIMENSION = 200;
 
