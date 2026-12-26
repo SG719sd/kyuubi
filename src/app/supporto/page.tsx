@@ -125,6 +125,9 @@ export default function SupportoPage() {
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-6 shadow-xl flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-slate-400">
           <span>Supporto & Assistenza • Kyuubi Platform</span>
           <div className="flex items-center gap-4">
+            <Link href="/guida" className="hover:underline">
+              Guida Rapida
+            </Link>
             <Link href="/privacy-policy" className="hover:underline">
               Privacy Policy
             </Link>
