@@ -15,9 +15,6 @@ export function Footer() {
           <Link href="/termini-servizio" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
             Termini e Condizioni
           </Link>
-          <Link href="/guida" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
-            Guida Rapida
-          </Link>
           <Link href="/supporto" className="hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors">
             Supporto
           </Link>
