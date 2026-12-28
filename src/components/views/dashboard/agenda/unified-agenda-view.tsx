@@ -54,6 +54,7 @@ import { UnifiedAgendaCalendar } from '@/components/views/dashboard/agenda/unifi
 import PrenotazioneDrawer from '@/components/views/dashboard/prenotazioni/prenotazione-drawer';
 import CarrelloDrawer from '@/components/views/dashboard/carrelli/carrello-drawer';
 import ComandaDrawer from '@/components/views/dashboard/comande/comanda-drawer';
+import { formatJsDateIT } from '@/components/ui/date-picker-it';
 
 export interface UnifiedAgendaViewProps {
   module: AgendaModule;
@@ -161,11 +162,8 @@ function formatGroupDateLabel(key: string): string {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const diffDays = Math.round((date.getTime() - today.getTime()) / 86_400_000);
-  const base = date.toLocaleDateString('it-IT', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-  });
+  const weekday = date.toLocaleDateString('it-IT', { weekday: 'short' });
+  const base = `${weekday} ${formatJsDateIT(date)}`;
   if (diffDays === 0) return `Oggi · ${base}`;
   if (diffDays === 1) return `Domani · ${base}`;
   if (diffDays === -1) return `Ieri · ${base}`;
@@ -567,9 +565,7 @@ export function UnifiedAgendaView({
     const timeStr = sDate
       ? sDate.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
       : '--:--';
-    const dateShort = sDate
-      ? sDate.toLocaleDateString('it-IT', { day: '2-digit', month: 'short' })
-      : 'Senza data';
+    const dateShort = sDate ? formatJsDateIT(sDate) : 'Senza data';
     const statusStyle = getStatusBadgeClasses(rec.stato);
     const overdueMin = getOverdueMinutes(rec.stato, rec.tms_inizio, nowMs);
     const total = getRecordTotal(rec);
@@ -757,9 +753,7 @@ export function UnifiedAgendaView({
               const timeStr = sDate
                 ? sDate.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })
                 : '--:--';
-              const dateShort = sDate
-                ? sDate.toLocaleDateString('it-IT', { day: '2-digit', month: '2-digit' })
-                : '—';
+              const dateShort = sDate ? formatJsDateIT(sDate) : '—';
               const overdueMin = getOverdueMinutes(rec.stato, rec.tms_inizio, nowMs);
               const statusStyle = getStatusBadgeClasses(rec.stato);
               const total = getRecordTotal(rec);

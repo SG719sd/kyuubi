@@ -26,6 +26,11 @@ import {
   getOverdueMinutes,
   type OrarioLavoroLite,
 } from '@/lib/agenda/agenda-hours';
+import {
+  DatePickerIT,
+  formatJsDateIT,
+  parseIsoDate,
+} from '@/components/ui/date-picker-it';
 
 interface UnifiedAgendaCalendarProps {
   module: AgendaModule;
@@ -44,7 +49,7 @@ interface UnifiedAgendaCalendarProps {
   onQuickAdvance?: (record: AgendaRecord) => void;
 }
 
-const HOUR_HEIGHT = 68;
+const HOUR_HEIGHT = 96;
 const SLOT_MINUTES = 30;
 const DAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 
@@ -494,18 +499,13 @@ export function UnifiedAgendaCalendar({
   const showNowLine = nowMinutes >= startHour * 60 && nowMinutes <= endHour * 60;
   const nowTopPx = ((nowMinutes - startHour * 60) / 60) * HOUR_HEIGHT;
 
-  const selectedDateLabel = selectedDate.toLocaleDateString('it-IT', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
+  const selectedDateLabel = `${DAY_SHORT[selectedDate.getDay()]} ${formatJsDateIT(selectedDate)}`;
 
   const renderEventBlock = (ev: PositionedEvent, dayKey: string) => {
     const rec = ev.record;
     const overdueMin = getOverdueMinutes(rec.stato, rec.tms_inizio, nowMs);
     const topPx = Math.max(0, ((ev.startMin - startHour * 60) / 60) * HOUR_HEIGHT);
-    const heightPx = Math.max(38, ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT);
+    const heightPx = Math.max(46, ((ev.endMin - ev.startMin) / 60) * HOUR_HEIGHT);
     const widthPct = 100 / ev.totalLanes;
     const leftPct = ev.lane * widthPct;
     const sDate = rec.tms_inizio ? new Date(rec.tms_inizio) : null;
@@ -514,13 +514,16 @@ export function UnifiedAgendaCalendar({
       : '';
     const client = getClientLabel(rec, cfg.labels.singular);
     const summary = getItemsSummary(rec);
+    const isCompact = heightPx < 68;
     const quick = cfg.labels.quickAdvance[rec.stato as keyof typeof cfg.labels.quickAdvance];
     const staffColor = rec.stato === 'cancellata' ? null : resolveStaffColor(rec, professionisti);
     const staffBg = safeHexToRgba(staffColor, 0.14);
+    const cardTitle = [timeLabel, client, summary].filter(Boolean).join(' · ');
 
     return (
       <div
         key={`${dayKey}-${rec.id}`}
+        title={cardTitle}
         draggable={isAdmin}
         onDragStart={(e) => {
           if (!isAdmin) return;
@@ -548,14 +551,16 @@ export function UnifiedAgendaCalendar({
               }
             : {}),
         }}
-        className={`absolute z-10 rounded-xl border px-2 py-1.5 text-left shadow-xs transition-all cursor-pointer overflow-hidden flex flex-col justify-between group hover:z-20 hover:shadow-md backdrop-blur-[1px] ${getCardTone(
+        className={`absolute z-10 rounded-xl border px-2 ${
+          isCompact ? 'py-1' : 'py-1.5'
+        } text-left shadow-xs transition-all cursor-pointer overflow-hidden flex flex-col justify-between group hover:z-20 hover:shadow-md backdrop-blur-[1px] ${getCardTone(
           rec.stato,
           overdueMin,
           Boolean(staffColor)
         )}`}
       >
         <div className="min-w-0">
-          <div className="flex items-center justify-between gap-1">
+          <div className="flex items-center justify-between gap-1 leading-none">
             <span className="inline-flex items-center gap-1 text-[10px] font-extrabold tabular-nums shrink-0 opacity-90">
               <span
                 className={`w-1.5 h-1.5 rounded-full shrink-0 ${getStatusDotColor(rec.stato)}`}
@@ -577,14 +582,18 @@ export function UnifiedAgendaCalendar({
             </div>
           </div>
           <div className="text-[11px] font-bold leading-tight truncate mt-0.5">{client}</div>
-          {heightPx >= 58 && summary && (
-            <div className="text-[10px] leading-tight opacity-75 line-clamp-2 mt-0.5">
+          {summary && (
+            <div
+              className={`text-[10px] leading-tight opacity-80 ${
+                isCompact ? 'truncate' : 'line-clamp-2 mt-0.5'
+              }`}
+            >
               {summary}
             </div>
           )}
         </div>
 
-        {isAdmin && onQuickAdvance && quick && heightPx >= 64 && (
+        {isAdmin && onQuickAdvance && quick && heightPx >= 76 && (
           <button
             type="button"
             onClick={(e) => {
@@ -639,19 +648,22 @@ export function UnifiedAgendaCalendar({
             </div>
 
             <div className="min-w-0">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white capitalize truncate">
-                {subView === 'day'
-                  ? selectedDateLabel
-                  : `${activeWeekDays[0].toLocaleDateString('it-IT', {
-                      day: 'numeric',
-                      month: 'short',
-                    })} – ${activeWeekDays[6].toLocaleDateString('it-IT', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    })}`}
-              </h2>
-              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 tabular-nums">
+              <DatePickerIT
+                value={toLocalDateStr(selectedDate)}
+                accentColor={cfg.accent}
+                ariaLabel="Scegli giorno o settimana dal calendario"
+                displayText={
+                  subView === 'day'
+                    ? selectedDateLabel
+                    : `${formatJsDateIT(activeWeekDays[0])} – ${formatJsDateIT(activeWeekDays[6])}`
+                }
+                onChange={(iso) => {
+                  const parsed = parseIsoDate(iso);
+                  if (parsed) setSelectedDate(parsed);
+                }}
+                className="text-sm sm:text-base font-extrabold bg-slate-50/80 hover:bg-slate-100 dark:bg-slate-950 dark:hover:bg-slate-800 border-slate-200 dark:border-slate-700 py-1 px-2.5"
+              />
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 tabular-nums mt-0.5 pl-0.5">
                 <Clock className="w-3 h-3 shrink-0" />
                 <span>
                   Fascia {formatHour(startHour)}–{formatHour(endHour)}

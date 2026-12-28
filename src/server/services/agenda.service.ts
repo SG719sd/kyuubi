@@ -21,6 +21,64 @@ import { RubricaRepository } from '@/server/repositories/rubrica.repository';
 import { createClient } from '@/utils/supabase/server';
 
 export class AgendaService {
+  /**
+   * Risolve e allega `titolo_item` (nome reale di servizio, piatto o prodotto)
+   * alle righe di una lista di record dell'agenda.
+   */
+  private static async attachItemTitles(
+    hubId: string,
+    records: AgendaRecord[]
+  ): Promise<AgendaRecord[]> {
+    if (records.length === 0) return records;
+
+    const servizioIds = new Set<number>();
+    const piattoIds = new Set<number>();
+    const prodottoIds = new Set<number>();
+
+    for (const rec of records) {
+      for (const it of rec.items || []) {
+        if (!it.id_item) continue;
+        if (it.tipo === 'piatto') piattoIds.add(it.id_item);
+        else if (it.tipo === 'prodotto') prodottoIds.add(it.id_item);
+        else servizioIds.add(it.id_item);
+      }
+    }
+
+    if (servizioIds.size === 0 && piattoIds.size === 0 && prodottoIds.size === 0) {
+      return records;
+    }
+
+    const supabase = await createClient();
+    const [serviziRes, piattiRes, prodottiRes] = await Promise.all([
+      servizioIds.size > 0
+        ? supabase.from('servizi').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(servizioIds))
+        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
+      piattoIds.size > 0
+        ? supabase.from('piatti').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(piattoIds))
+        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
+      prodottoIds.size > 0
+        ? supabase.from('prodotti').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(prodottoIds))
+        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
+    ]);
+
+    const serviziMap = new Map((serviziRes.data || []).map((r) => [r.id, r.titolo]));
+    const piattiMap = new Map((piattiRes.data || []).map((r) => [r.id, r.titolo]));
+    const prodottiMap = new Map((prodottiRes.data || []).map((r) => [r.id, r.titolo]));
+
+    return records.map((rec) => ({
+      ...rec,
+      items: (rec.items || []).map((it) => ({
+        ...it,
+        titolo_item:
+          it.tipo === 'piatto'
+            ? piattiMap.get(it.id_item) || null
+            : it.tipo === 'prodotto'
+            ? prodottiMap.get(it.id_item) || null
+            : serviziMap.get(it.id_item) || null,
+      })),
+    }));
+  }
+
   static getDefaultOperationalWindow() {
     const now = new Date();
     const start = new Date(now);
@@ -49,8 +107,10 @@ export class AgendaService {
       AgendaRepository.getSyncSignature(module, hubId),
     ]);
 
+    const items = await this.attachItemTitles(hubId, listRes.items);
+
     return {
-      items: listRes.items,
+      items,
       migrationRequired: Boolean(listRes.migrationRequired),
       windowStart: startDate,
       windowEnd: endDate,
@@ -63,7 +123,11 @@ export class AgendaService {
     hubId: string,
     options?: ListAgendaOptions
   ): Promise<{ items: AgendaRecord[]; migrationRequired?: boolean }> {
-    return await AgendaRepository.listByHubId(module, hubId, options);
+    const res = await AgendaRepository.listByHubId(module, hubId, options);
+    return {
+      ...res,
+      items: await this.attachItemTitles(hubId, res.items),
+    };
   }
 
   static async listPaginated(
@@ -71,7 +135,11 @@ export class AgendaService {
     hubId: string,
     options: ListAgendaOptions & { page?: number; pageSize?: number }
   ): Promise<PaginatedAgendaResult> {
-    return await AgendaRepository.listPaginated(module, hubId, options);
+    const res = await AgendaRepository.listPaginated(module, hubId, options);
+    return {
+      ...res,
+      items: await this.attachItemTitles(hubId, res.items),
+    };
   }
 
   static async syncIfChanged(
@@ -116,10 +184,12 @@ export class AgendaService {
       limit: 500,
     });
 
+    const items = await this.attachItemTitles(hubId, listRes.items);
+
     return {
       changed: true as const,
       signature: currentSignature,
-      items: listRes.items,
+      items,
       windowStart: startDate,
       windowEnd: endDate,
       migrationRequired: Boolean(listRes.migrationRequired),
@@ -146,50 +216,7 @@ export class AgendaService {
       return tb - ta;
     });
 
-    if (combined.length === 0) return [];
-
-    const servizioIds = new Set<number>();
-    const piattoIds = new Set<number>();
-    const prodottoIds = new Set<number>();
-
-    for (const rec of combined) {
-      for (const it of rec.items || []) {
-        if (!it.id_item) continue;
-        if (it.tipo === 'piatto') piattoIds.add(it.id_item);
-        else if (it.tipo === 'prodotto') prodottoIds.add(it.id_item);
-        else servizioIds.add(it.id_item);
-      }
-    }
-
-    const supabase = await createClient();
-    const [serviziRes, piattiRes, prodottiRes] = await Promise.all([
-      servizioIds.size > 0
-        ? supabase.from('servizi').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(servizioIds))
-        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
-      piattoIds.size > 0
-        ? supabase.from('piatti').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(piattoIds))
-        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
-      prodottoIds.size > 0
-        ? supabase.from('prodotti').select('id, titolo').eq('id_hub', hubId).in('id', Array.from(prodottoIds))
-        : Promise.resolve({ data: [] as { id: number; titolo: string }[] }),
-    ]);
-
-    const serviziMap = new Map((serviziRes.data || []).map((r) => [r.id, r.titolo]));
-    const piattiMap = new Map((piattiRes.data || []).map((r) => [r.id, r.titolo]));
-    const prodottiMap = new Map((prodottiRes.data || []).map((r) => [r.id, r.titolo]));
-
-    return combined.map((rec) => ({
-      ...rec,
-      items: (rec.items || []).map((it) => ({
-        ...it,
-        titolo_item:
-          it.tipo === 'piatto'
-            ? piattiMap.get(it.id_item) || null
-            : it.tipo === 'prodotto'
-            ? prodottiMap.get(it.id_item) || null
-            : serviziMap.get(it.id_item) || null,
-      })),
-    }));
+    return await this.attachItemTitles(hubId, combined);
   }
 
   static async getById(
@@ -197,7 +224,10 @@ export class AgendaService {
     id: number,
     hubId: string
   ): Promise<AgendaRecord | null> {
-    return await AgendaRepository.getById(module, id, hubId);
+    const rec = await AgendaRepository.getById(module, id, hubId);
+    if (!rec) return null;
+    const [enriched] = await this.attachItemTitles(hubId, [rec]);
+    return enriched;
   }
 
   static async upsert(
@@ -295,16 +325,17 @@ export class AgendaService {
       is_active: true,
     };
 
-    if (validated.id) {
-      return await AgendaRepository.update(
-        module,
-        validated.id,
-        validated.id_hub,
-        headerPayload,
-        itemsPayload
-      );
-    }
-    return await AgendaRepository.create(module, headerPayload, itemsPayload);
+    const saved = validated.id
+      ? await AgendaRepository.update(
+          module,
+          validated.id,
+          validated.id_hub,
+          headerPayload,
+          itemsPayload
+        )
+      : await AgendaRepository.create(module, headerPayload, itemsPayload);
+    const [enriched] = await this.attachItemTitles(validated.id_hub, [saved]);
+    return enriched;
   }
 
   static async cambioStato(
