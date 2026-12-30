@@ -47,6 +47,9 @@ export interface HubOverviewData {
   is_visible: boolean | null;
   is_active: boolean | null;
   piano?: string | null;
+  style?: string | null;
+  type?: string | null;
+  palette?: string | null;
   has_services?: boolean | null;
   has_products?: boolean | null;
   has_dishes?: boolean | null;

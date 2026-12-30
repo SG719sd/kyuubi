@@ -97,7 +97,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
     is_visible: Boolean(initialData.hub.is_visible ?? true),
     style: initialData.hub.style || initialData.hub.type || "default",
     type: initialData.hub.style || initialData.hub.type || "default",
-    palette: initialData.hub.palette || "emerald",
+    palette: initialData.hub.palette || "default",
   });
 
   const isCardPlan = styleSettings.piano === "card";
@@ -760,7 +760,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                   dell'Hub
                 </h3>
                 {isCardPlan && (
-                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     Disabilitati nel piano Card (solo biglietto da visita)
                   </span>
                 )}

@@ -11,21 +11,21 @@ export const CATEGORY_OPTIONS = [
 ];
 
 export const PALETTE_OPTIONS = [
-  { value: 'default', label: 'Default / Eazyhubs (Tech minimale)' },
-  { value: 'light', label: 'Light Clean (Chiaro, fresco e minimale)' },
-  { value: 'dark', label: 'Dark Neon / Midnight (Scuro profondo)' },
-  { value: 'bakery', label: 'Warm Bakery (Toni caldi, crema e caffè)' },
-  { value: 'vulcano', label: 'Vulcano / Fiery (Scuro con toni magma)' },
-  { value: 'barber', label: 'Barber Vintage (Scuro retrò e cuoio)' },
-  { value: 'sport', label: 'Sport Energy (Chiaro ad alto contrasto)' },
+  { value: 'default', label: 'EazyHubs · Minimale' },
+  { value: 'light', label: 'Luce · Chiaro e pulito' },
+  { value: 'dark', label: 'Notte · Scuro elegante' },
+  { value: 'bakery', label: 'Crema & Caffè · Toni caldi' },
+  { value: 'vulcano', label: 'Vulcano · Scuro e brace' },
+  { value: 'barber', label: 'Vintage · Cuoio e retrò' },
+  { value: 'sport', label: 'Energia · Alto contrasto' },
 ];
 
 export const TYPE_OPTIONS = [
-  { value: 'default', label: 'Default (Indaco & Viola Tech)' },
-  { value: 'spa', label: 'SPA / Relax (Salvia & Toni relax)' },
-  { value: 'artisan', label: 'Artisan / Warm (Toni caldi moka/nocciola)' },
-  { value: 'retro', label: 'Retro / Sharp (Spigoli decisi & Vintage)' },
-  { value: 'fiery', label: 'Fiery / Intense (Gradiente fuoco & brace)' },
-  { value: 'sport', label: 'Sport / Electric (Lime & Neon dinamico)' },
-  { value: 'modern', label: 'Modern (Ocean-Cyan & Tech App)' },
+  { value: 'default', label: 'Classico · Indaco' },
+  { value: 'spa', label: 'Relax · Verde salvia' },
+  { value: 'artisan', label: 'Artigiano · Moka e nocciola' },
+  { value: 'retro', label: 'Retrò · Linee decise' },
+  { value: 'fiery', label: 'Fuoco · Ambra e brace' },
+  { value: 'sport', label: 'Sport · Lime dinamico' },
+  { value: 'modern', label: 'Moderno · Ciano e acciaio' },
 ];

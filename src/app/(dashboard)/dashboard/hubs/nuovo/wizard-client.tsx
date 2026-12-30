@@ -521,7 +521,7 @@ export function WizardClient() {
                   Moduli & Funzionalità Abilitate
                 </label>
                 {isCardPlan && (
-                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                  <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
                     Disabilitati nel piano Card (solo biglietto da visita)
                   </span>
                 )}
@@ -813,14 +813,14 @@ export function WizardClient() {
                   <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Tipo Layout</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">
-                      {TYPE_OPTIONS.find((t) => t.value === formData.type)?.label.split(' ')[0] || formData.type}
+                      {TYPE_OPTIONS.find((t) => t.value === formData.type)?.label.split(' · ')[0] || formData.type}
                     </span>
                   </div>
 
                   <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Palette</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">
-                      {PALETTE_OPTIONS.find((p) => p.value === formData.palette)?.label.split(' ')[0] || formData.palette}
+                      {PALETTE_OPTIONS.find((p) => p.value === formData.palette)?.label.split(' · ')[0] || formData.palette}
                     </span>
                   </div>
                 </div>

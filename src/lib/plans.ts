@@ -54,11 +54,11 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
     hasModules: false,
     hasPublicAgenda: false,
     badgeClass:
-      'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300 border-emerald-500/25',
+      'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
-      'bg-emerald-50/80 dark:bg-emerald-950/30 border-emerald-400 dark:border-emerald-600 ring-1 ring-emerald-400/40',
-    dotClass: 'bg-emerald-500',
-    ringClass: 'focus:ring-emerald-500',
+      'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
+    dotClass: 'bg-indigo-500',
+    ringClass: 'focus:ring-indigo-500',
   },
   {
     code: 'base',
@@ -79,11 +79,11 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
     hasModules: true,
     hasPublicAgenda: false,
     badgeClass:
-      'bg-sky-500/10 text-sky-700 dark:text-sky-300 border-sky-500/25',
+      'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
-      'bg-sky-50/80 dark:bg-sky-950/30 border-sky-400 dark:border-sky-600 ring-1 ring-sky-400/40',
-    dotClass: 'bg-sky-500',
-    ringClass: 'focus:ring-sky-500',
+      'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
+    dotClass: 'bg-indigo-500',
+    ringClass: 'focus:ring-indigo-500',
   },
   {
     code: 'plus',
@@ -104,11 +104,11 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
     hasModules: true,
     hasPublicAgenda: false,
     badgeClass:
-      'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25',
+      'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
-      'bg-teal-50/80 dark:bg-teal-950/30 border-teal-400 dark:border-teal-600 ring-1 ring-teal-400/40',
-    dotClass: 'bg-teal-500',
-    ringClass: 'focus:ring-teal-500',
+      'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
+    dotClass: 'bg-indigo-500',
+    ringClass: 'focus:ring-indigo-500',
   },
   {
     code: 'ultra',
@@ -129,11 +129,11 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
     hasModules: true,
     hasPublicAgenda: false,
     badgeClass:
-      'bg-violet-500/10 text-violet-700 dark:text-violet-300 border-violet-500/25',
+      'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
-      'bg-violet-50/80 dark:bg-violet-950/30 border-violet-400 dark:border-violet-600 ring-1 ring-violet-400/40',
-    dotClass: 'bg-violet-500',
-    ringClass: 'focus:ring-violet-500',
+      'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
+    dotClass: 'bg-indigo-500',
+    ringClass: 'focus:ring-indigo-500',
   },
   {
     code: 'hub_plus',
@@ -154,11 +154,11 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
     hasModules: true,
     hasPublicAgenda: true,
     badgeClass:
-      'bg-amber-500/10 text-amber-700 dark:text-amber-300 border-amber-500/25',
+      'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
-      'bg-amber-50/80 dark:bg-amber-950/30 border-amber-400 dark:border-amber-600 ring-1 ring-amber-400/40',
-    dotClass: 'bg-amber-500',
-    ringClass: 'focus:ring-amber-500',
+      'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
+    dotClass: 'bg-indigo-500',
+    ringClass: 'focus:ring-indigo-500',
   },
 ] as const;
 
