@@ -1,14 +1,4 @@
-export const CATEGORY_OPTIONS = [
-  { value: 'Non Specificata', label: 'Non Specificata' },
-  { value: 'Wellness & Hotel', label: 'Wellness & Hotel' },
-  { value: 'Ristorazione', label: 'Ristorazione' },
-  { value: 'Bakery & Cafè', label: 'Bakery & Cafè' },
-  { value: 'Barbiere', label: 'Barbiere' },
-  { value: 'Sport', label: 'Sport' },
-  { value: 'Salute & Bellezza', label: 'Salute & Bellezza' },
-  { value: 'Servizi Professionali', label: 'Servizi Professionali' },
-  { value: 'Retail & Shopping', label: 'Retail & Shopping' },
-];
+export { HUB_CATEGORY_OPTIONS as CATEGORY_OPTIONS } from '@/lib/hub-categories';
 
 export const PALETTE_OPTIONS = [
   { value: 'default', label: 'EazyHubs · Minimale' },

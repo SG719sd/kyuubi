@@ -39,6 +39,10 @@ import {
   normalizePlanCode,
   type PlanCode,
 } from "@/lib/plans";
+import {
+  getSubcategoriesForCategory,
+  getStyleSuggestions,
+} from "@/lib/hub-categories";
 
 type HubRow = Database["public"]["Tables"]["hubs"]["Row"];
 type BillingRow = Database["public"]["Tables"]["hub_billing_info"]["Row"];
@@ -107,6 +111,20 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
   const isCardPlan = styleSettings.piano === "card";
   const selectedPlanOption = getPlanOption(styleSettings.piano);
+  const subcategoryOptions = getSubcategoriesForCategory(general.categoria);
+  const styleSuggestions = getStyleSuggestions(
+    general.categoria,
+    general.sottocategoria,
+  );
+
+  const handleCategoryChange = (nextCategory: string) => {
+    const nextSubs = getSubcategoriesForCategory(nextCategory);
+    setGeneral((prev) => ({
+      ...prev,
+      categoria: nextCategory,
+      sottocategoria: nextSubs[0]?.value || "default",
+    }));
+  };
 
   const handleSelectPlan = (plan: PlanCode) => {
     if (!isAdmin) return;
@@ -433,9 +451,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                   disabled={!isAdmin}
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
                   value={general.categoria}
-                  onChange={(e) =>
-                    setGeneral({ ...general, categoria: e.target.value })
-                  }
+                  onChange={(e) => handleCategoryChange(e.target.value)}
                 >
                   {!CATEGORY_OPTIONS.some(
                     (opt) => opt.value === general.categoria
@@ -457,17 +473,28 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                 <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
                   Sottocategoria
                 </label>
-                <input
+                <select
                   disabled={!isAdmin}
-                  type="text"
-                  maxLength={100}
-                  placeholder="es. Barbiere uomo, Pizzeria, default"
                   className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
-                  value={general.sottocategoria}
+                  value={general.sottocategoria || "default"}
                   onChange={(e) =>
                     setGeneral({ ...general, sottocategoria: e.target.value })
                   }
-                />
+                >
+                  {!subcategoryOptions.some(
+                    (opt) => opt.value === general.sottocategoria
+                  ) &&
+                    general.sottocategoria && (
+                      <option value={general.sottocategoria}>
+                        {general.sottocategoria}
+                      </option>
+                    )}
+                  {subcategoryOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 
@@ -1073,6 +1100,55 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                       </option>
                     ))}
                   </select>
+                </div>
+              </div>
+
+              {/* 3 Suggerimenti stile + palette in base a categoria e sottocategoria */}
+              <div className="space-y-2.5">
+                <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Stili consigliati per la tua attività
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {styleSuggestions.map((sug) => {
+                    const isSelected =
+                      styleSettings.type === sug.style &&
+                      styleSettings.palette === sug.palette;
+                    return (
+                      <button
+                        key={`${sug.style}-${sug.palette}`}
+                        type="button"
+                        disabled={!isAdmin}
+                        onClick={() =>
+                          setStyleSettings((prev) => ({
+                            ...prev,
+                            style: sug.style,
+                            type: sug.style,
+                            palette: sug.palette,
+                          }))
+                        }
+                        className={`text-left p-3.5 rounded-2xl border transition-all flex items-center gap-3 disabled:opacity-60 disabled:cursor-not-allowed ${
+                          isSelected
+                            ? "bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30"
+                            : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
+                        }`}
+                      >
+                        <div className="relative flex items-center shrink-0">
+                          <span className={`w-6 h-6 rounded-full ${sug.bgSwatchClass}`} />
+                          <span
+                            className={`w-4 h-4 rounded-full -ml-2 ring-2 ring-white dark:ring-slate-950 ${sug.swatchClass}`}
+                          />
+                        </div>
+                        <div className="min-w-0">
+                          <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                            {sug.label}
+                          </span>
+                          <span className="block text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                            {sug.description}
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
             </div>

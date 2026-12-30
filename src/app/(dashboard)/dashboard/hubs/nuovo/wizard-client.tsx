@@ -24,6 +24,10 @@ import {
 } from 'lucide-react';
 import { CATEGORY_OPTIONS, PALETTE_OPTIONS, TYPE_OPTIONS } from '@/utils/constants/dropdown';
 import { PLAN_OPTIONS, getPlanOption, type PlanCode } from '@/lib/plans';
+import {
+  getSubcategoriesForCategory,
+  getStyleSuggestions,
+} from '@/lib/hub-categories';
 
 
 const INITIAL_FORM: CreateHubWizardDTO = {
@@ -32,7 +36,7 @@ const INITIAL_FORM: CreateHubWizardDTO = {
   email: '',
   telefono: '',
   categoria: 'Non Specificata',
-  sottocategoria: '',
+  sottocategoria: 'default',
   type: 'default',
   palette: 'default',
   piano: 'card',
@@ -107,6 +111,20 @@ export function WizardClient() {
 
   const isCardPlan = (formData.piano ?? 'card') === 'card';
   const selectedPlanOption = getPlanOption(formData.piano ?? 'card');
+  const subcategoryOptions = getSubcategoriesForCategory(formData.categoria);
+  const styleSuggestions = getStyleSuggestions(
+    formData.categoria,
+    formData.sottocategoria,
+  );
+
+  const handleCategoryChange = (nextCategory: string) => {
+    const nextSubs = getSubcategoriesForCategory(nextCategory);
+    setFormData((prev) => ({
+      ...prev,
+      categoria: nextCategory,
+      sottocategoria: nextSubs[0]?.value || 'default',
+    }));
+  };
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -433,7 +451,7 @@ export function WizardClient() {
                 </label>
                 <select
                   value={formData.categoria || 'Non Specificata'}
-                  onChange={(e) => updateField('categoria', e.target.value)}
+                  onChange={(e) => handleCategoryChange(e.target.value)}
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
                 >
                   {!CATEGORY_OPTIONS.some((opt) => opt.value === formData.categoria) &&
@@ -450,14 +468,19 @@ export function WizardClient() {
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">
                   Sottocategoria
                 </label>
-                <input
-                  type="text"
-                  maxLength={100}
-                  value={formData.sottocategoria || ''}
+                <select
+                  value={formData.sottocategoria || 'default'}
                   onChange={(e) => updateField('sottocategoria', e.target.value)}
-                  placeholder="es. Barbiere uomo, Pizzeria, default"
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
-                />
+                >
+                  {!subcategoryOptions.some((opt) => opt.value === formData.sottocategoria) &&
+                    formData.sottocategoria && (
+                      <option value={formData.sottocategoria}>{formData.sottocategoria}</option>
+                    )}
+                  {subcategoryOptions.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
               </div>
 
               <div>
@@ -488,6 +511,53 @@ export function WizardClient() {
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            {/* 3 SUGGERIMENTI STILE + PALETTE */}
+            <div className="space-y-2">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                Stili consigliati per la tua attività
+              </span>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                {styleSuggestions.map((sug) => {
+                  const isSelected =
+                    (formData.type || 'default') === sug.style &&
+                    (formData.palette || 'default') === sug.palette;
+                  return (
+                    <button
+                      key={`${sug.style}-${sug.palette}`}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          type: sug.style,
+                          palette: sug.palette,
+                        }))
+                      }
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer flex items-center gap-3 ${
+                        isSelected
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30'
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="relative flex items-center shrink-0">
+                        <span className={`w-6 h-6 rounded-full ${sug.bgSwatchClass}`} />
+                        <span
+                          className={`w-4 h-4 rounded-full -ml-2 ring-2 ring-white dark:ring-slate-950 ${sug.swatchClass}`}
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <span className="block text-xs font-bold text-slate-900 dark:text-white truncate">
+                          {sug.label}
+                        </span>
+                        <span className="block text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                          {sug.description}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
