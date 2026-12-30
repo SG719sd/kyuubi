@@ -173,7 +173,7 @@ export function HubPlusOverview({
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${theme.accentSoftBg} ${theme.accentText} ${theme.accentSoftBorder}`}
                 >
-                  <span className={`w-1.5 h-1.5 rounded-full ${theme.accentDot}`} />
+                  <span className="w-2 h-2 rounded-full bg-gradient-to-b from-[#0b1f4d] via-[#5ea3f8] to-[#3c4fd8]" />
                   Hub+
                 </span>
                 <span className={`font-mono truncate ${theme.accentText}`}>

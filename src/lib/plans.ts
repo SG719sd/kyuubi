@@ -17,7 +17,7 @@ export interface PlanOption {
   annualRenewal: number;
   includedBookingSeats: number;
   limits: PlanLimits;
-  accent: 'emerald' | 'sky' | 'teal' | 'violet' | 'amber';
+  accent: 'emerald' | 'sky' | 'teal' | 'violet' | 'blue';
   hasModules: boolean;
   hasPublicAgenda: boolean;
   badgeClass: string;
@@ -57,7 +57,7 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
       'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
       'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
-    dotClass: 'bg-indigo-500',
+    dotClass: 'bg-emerald-500',
     ringClass: 'focus:ring-indigo-500',
   },
   {
@@ -82,7 +82,7 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
       'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
       'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
-    dotClass: 'bg-indigo-500',
+    dotClass: 'bg-sky-500',
     ringClass: 'focus:ring-indigo-500',
   },
   {
@@ -107,7 +107,7 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
       'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
       'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
-    dotClass: 'bg-indigo-500',
+    dotClass: 'bg-teal-500',
     ringClass: 'focus:ring-indigo-500',
   },
   {
@@ -132,7 +132,7 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
       'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
       'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
-    dotClass: 'bg-indigo-500',
+    dotClass: 'bg-violet-500',
     ringClass: 'focus:ring-indigo-500',
   },
   {
@@ -150,14 +150,14 @@ export const PLAN_OPTIONS: readonly PlanOption[] = [
       rubricaClients: 1500,
       monthlyAppointments: 1000,
     },
-    accent: 'amber',
+    accent: 'blue',
     hasModules: true,
     hasPublicAgenda: true,
     badgeClass:
       'bg-indigo-500/10 text-indigo-700 dark:text-indigo-300 border-indigo-500/25',
     activeCardClass:
       'bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-400 dark:border-indigo-600 ring-1 ring-indigo-400/30',
-    dotClass: 'bg-indigo-500',
+    dotClass: 'bg-gradient-to-b from-[#0b1f4d] via-[#5ea3f8] to-[#3c4fd8]',
     ringClass: 'focus:ring-indigo-500',
   },
 ] as const;

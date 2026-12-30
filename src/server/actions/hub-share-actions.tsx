@@ -97,26 +97,27 @@ export function HubShareActions({
         href={shareUrl}
         target="_blank"
         rel="noopener noreferrer"
-        className="text-xs font-mono text-indigo-300/80 hover:text-indigo-200 hover:underline transition-colors"
+        className="inline-flex items-center gap-1.5 text-xs font-mono text-indigo-600 dark:text-indigo-300 hover:text-indigo-700 dark:hover:text-indigo-200 hover:underline underline-offset-4 transition-colors"
       >
-        eazyhubs.com/hubs/{slug}
+        <span>eazyhubs.com/hubs/{slug}</span>
+        <ExternalLink className="w-3 h-3 shrink-0" />
       </Link>
 
-      <div className="flex items-center gap-1.5 ml-1">
+      <div className="flex items-center gap-1.5">
         <button
           type="button"
           onClick={handleCopy}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-100 text-[11px] font-medium transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 min-h-[30px] rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-100 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
           title="Copia link"
         >
           {copied ? (
             <>
-              <Check className="w-3 h-3 text-emerald-400" />
-              <span className="text-emerald-400 font-bold">Copiato!</span>
+              <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+              <span className="text-emerald-700 dark:text-emerald-400 font-bold">Copiato</span>
             </>
           ) : (
             <>
-              <Copy className="w-3 h-3 text-indigo-300" />
+              <Copy className="w-3 h-3 text-slate-500 dark:text-slate-300" />
               <span>Copia</span>
             </>
           )}
@@ -125,10 +126,10 @@ export function HubShareActions({
         <button
           type="button"
           onClick={handleShare}
-          className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-400/30 text-indigo-100 text-[11px] font-medium transition-all cursor-pointer"
+          className="inline-flex items-center gap-1.5 px-2.5 min-h-[30px] rounded-lg bg-slate-100 hover:bg-slate-200/80 dark:bg-slate-800 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-100 text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap"
           title="Condividi"
         >
-          <Share2 className="w-3 h-3 text-indigo-300" />
+          <Share2 className="w-3 h-3 text-slate-500 dark:text-slate-300" />
           <span>Condividi</span>
         </button>
       </div>
