@@ -10,7 +10,7 @@ import {
   Loader2,
   CalendarClock,
   AlertTriangle,
-  Sparkles,
+  Info,
 } from 'lucide-react';
 import type { AgendaRecord } from '@/server/repositories/agenda.repository';
 import { rescheduleAgendaAction } from '@/server/actions/agenda.actions';
@@ -831,7 +831,7 @@ export function UnifiedAgendaCalendar({
         )}
         {subView === 'day' && dayHours.usingFallback && (
           <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-500 dark:text-slate-400">
-            <Sparkles className="w-3.5 h-3.5 shrink-0" />
+            <Info className="w-3.5 h-3.5 shrink-0" />
             <span>
               Orari Hub non ancora configurati: griglia standard {formatHour(startHour)}–{formatHour(endHour)}.
             </span>

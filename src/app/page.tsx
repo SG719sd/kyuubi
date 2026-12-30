@@ -4,7 +4,7 @@ import {
   CalendarCheck,
   ShoppingBag,
   UtensilsCrossed,
-  Sparkles,
+  Hexagon,
   ArrowRight,
   Store,
   CheckCircle2,
@@ -62,7 +62,7 @@ export default function HomePage() {
         <section className="text-center max-w-4xl mx-auto space-y-8 pt-6 sm:pt-12">
           {/* Top Badge */}
           <div className="inline-flex items-center gap-2.5 px-4 py-1.5 rounded-full bg-slate-900/90 border border-indigo-500/30 text-indigo-300 shadow-lg shadow-indigo-500/10 backdrop-blur-md">
-            <Sparkles className="w-4 h-4 text-amber-400 animate-pulse" />
+            <Hexagon className="w-4 h-4 text-sky-400" />
             <span className="text-xs font-black tracking-widest uppercase">
               Kyuubi Hub Engine v2.0
             </span>

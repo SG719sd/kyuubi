@@ -14,7 +14,7 @@ import {
   ChevronDown,
   ChevronUp,
   Package,
-  Sparkles,
+  UserCheck,
 } from 'lucide-react';
 import type { CatalogItemKind } from '@/lib/agenda/module-config';
 
@@ -560,7 +560,7 @@ export function CatalogItemPicker({
 
                             {entry.isCustomized && (
                               <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-100/70 dark:bg-indigo-950/70 text-indigo-700 dark:text-indigo-300 text-[10px] font-bold">
-                                <Sparkles className="w-2.5 h-2.5" />
+                                <UserCheck className="w-2.5 h-2.5" />
                                 Listino staff
                               </span>
                             )}

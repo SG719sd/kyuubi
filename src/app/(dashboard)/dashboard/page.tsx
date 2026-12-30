@@ -8,7 +8,7 @@ import {
   Store,
   Plus,
   ChevronRight,
-  Sparkles,
+  Layers,
   TrendingUp,
   Building2
 } from 'lucide-react';
@@ -77,7 +77,7 @@ export default async function DashboardPage() {
 
           <div className="bg-white/80 dark:bg-slate-900/60 border border-slate-200 dark:border-slate-800 rounded-3xl p-5 flex items-center gap-4 shadow-sm transition-colors">
             <div className="w-12 h-12 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
-              <Sparkles className="w-6 h-6" />
+              <Layers className="w-6 h-6" />
             </div>
             <div>
               <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Piano Kyuubi</span>
