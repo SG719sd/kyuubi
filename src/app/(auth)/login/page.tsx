@@ -423,7 +423,6 @@ function LoginContent() {
                   type="checkbox"
                   name="tos"
                   required
-                  defaultChecked
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 text-sky-600 focus:ring-sky-500"
                 />
                 <span className="leading-relaxed">
@@ -433,7 +432,7 @@ function LoginContent() {
                     target="_blank" 
                     className="font-bold text-sky-600 dark:text-sky-400 underline underline-offset-2 hover:text-sky-500"
                   >
-                    Termini di Servizio (TOS)
+                    Termini e Condizioni d&apos;Uso
                   </Link>{' '}
                   e la{' '}
                   <Link 
@@ -443,6 +442,7 @@ function LoginContent() {
                   >
                     Privacy Policy
                   </Link>{' '}
+                  della piattaforma globale EazyHubs{' '}
                   <span className="text-rose-500 font-bold">*</span>
                 </span>
               </label>
@@ -455,7 +455,7 @@ function LoginContent() {
                   className="mt-0.5 h-4 w-4 rounded border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-950 text-sky-600 focus:ring-sky-500"
                 />
                 <span className="group-hover:text-slate-900 dark:group-hover:text-slate-300 transition-colors leading-relaxed">
-                  Acconsento al trattamento dei dati personali per comunicazioni di Marketing (opzionale)
+                  Acconsento a ricevere aggiornamenti e comunicazioni promozionali da EazyHubs (facoltativo)
                 </span>
               </label>
             </div>

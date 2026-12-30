@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useRef, useState } from 'react';
+import Link from 'next/link';
 import { updateProfileAction, deleteAccountAction } from '@/server/actions/user.actions';
 import CopyButton from '@/components/layout/copy-button';
 import { 
@@ -170,9 +171,18 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
                 <AlertTriangle className="w-4 h-4" />
                 <span>Zona Pericolo</span>
               </h3>
-              <p className="text-xs text-slate-600 dark:text-slate-400">
-                Disattivando l'account i tuoi dati verranno archiviati (Soft Delete) e verrai disconnesso.
+              <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                L&apos;account globale verrà disattivato temporaneamente prima della rimozione o anonimizzazione definitiva, per consentire la gestione di prenotazioni in corso e verifiche di sicurezza.
               </p>
+              <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+                <Link href="/privacy-policy" className="hover:underline text-sky-600 dark:text-sky-400">
+                  Privacy Policy
+                </Link>
+                <span>·</span>
+                <Link href="/termini-servizio" className="hover:underline text-sky-600 dark:text-sky-400">
+                  Termini d&apos;Uso
+                </Link>
+              </div>
               <button
                 type="button"
                 disabled={deleteLoading || loading}
@@ -277,7 +287,7 @@ export function ProfileView({ authUser, userProfile }: ProfileViewProps) {
 
             <h3 className="text-lg font-black text-slate-900 dark:text-white">Confermi la disattivazione?</h3>
             <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
-              Il tuo account verrà disattivato (`is_active: false`) e contrassegnato con data di eliminazione (`deleted_at`).
+              Il tuo account globale EazyHubs verrà disattivato temporaneamente prima della rimozione o anonimizzazione definitiva, così da permettere la gestione di eventuali prenotazioni in corso e verifiche di sicurezza. Verrai subito disconnesso.
             </p>
 
             <div className="pt-2 flex items-center justify-end gap-3">
