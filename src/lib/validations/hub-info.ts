@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { optionalSafeHttpUrlSchema } from './url';
 
+const planEnum = z.enum(['card', 'base', 'plus', 'ultra', 'hub_plus']);
+
 export const updateHubGeneralSchema = z.object({
   nome: z.string().min(2, 'Il nome deve avere almeno 2 caratteri').max(150),
   slug: z.string().min(2).max(100).regex(/^[a-z0-9-]+$/, 'Lo slug può contenere solo lettere minuscole, numeri e trattini'),
@@ -36,6 +38,7 @@ export const updateHubStyleSettingsSchema = z.object({
   style: z.string().min(1, 'Seleziona uno stile').default('default'),
   type: z.string().optional(),
   palette: z.string().min(1, 'Seleziona una palette').default('emerald'),
+  piano: planEnum.optional(),
 });
 
 export const createHubWizardSchema = updateHubGeneralSchema
@@ -45,6 +48,7 @@ export const createHubWizardSchema = updateHubGeneralSchema
     style: z.string().max(50).optional(),
     type: z.string().max(50).optional(),
     palette: z.string().max(50).optional(),
+    piano: planEnum.optional(),
     has_products: z.boolean().optional(),
     has_dishes: z.boolean().optional(),
     has_services: z.boolean().optional(),

@@ -29,6 +29,12 @@ import {
 } from "lucide-react";
 import { PALETTE_OPTIONS, TYPE_OPTIONS } from "@/utils/constants/dropdown";
 import { HubBannerUploader } from "@/components/views/dashboard/hub-banner-uploader";
+import {
+  PLAN_OPTIONS,
+  getPlanOption,
+  normalizePlanCode,
+  type PlanCode,
+} from "@/lib/plans";
 
 type HubRow = Database["public"]["Tables"]["hubs"]["Row"];
 type BillingRow = Database["public"]["Tables"]["hub_billing_info"]["Row"];
@@ -83,6 +89,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
   // 🚀 Style & Features State
   const [styleSettings, setStyleSettings] = useState({
+    piano: normalizePlanCode(initialData.hub.piano),
     has_products: Boolean(initialData.hub.has_products),
     has_dishes: Boolean(initialData.hub.has_dishes),
     has_services: Boolean(initialData.hub.has_services),
@@ -92,6 +99,25 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
     type: initialData.hub.style || initialData.hub.type || "default",
     palette: initialData.hub.palette || "emerald",
   });
+
+  const isCardPlan = styleSettings.piano === "card";
+  const selectedPlanOption = getPlanOption(styleSettings.piano);
+
+  const handleSelectPlan = (plan: PlanCode) => {
+    if (!isAdmin) return;
+    setStyleSettings((prev) => ({
+      ...prev,
+      piano: plan,
+      ...(plan === "card"
+        ? {
+            has_products: false,
+            has_dishes: false,
+            has_services: false,
+            has_booking: false,
+          }
+        : {}),
+    }));
+  };
 
   const handleSaveGeneral = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -185,6 +211,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
           type: "success",
           text: "Stile e impostazioni aggiornate con successo!",
         });
+        router.refresh();
       } else {
         setMessage({
           type: "error",
@@ -681,33 +708,86 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
           </div>
 
           <div className="p-4 sm:p-6 space-y-8">
+            {/* Sezione Piano dell'Hub */}
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                  <Palette className="w-4 h-4 text-slate-400" /> Piano dell'Hub
+                </h3>
+                <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${selectedPlanOption.badgeClass}`}>
+                  Piano attuale: {selectedPlanOption.label} · {selectedPlanOption.priceHint}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                {PLAN_OPTIONS.map((plan) => {
+                  const active = styleSettings.piano === plan.code;
+                  return (
+                    <button
+                      key={plan.code}
+                      type="button"
+                      disabled={!isAdmin}
+                      onClick={() => handleSelectPlan(plan.code)}
+                      className={`text-left p-3.5 rounded-2xl border transition-all disabled:opacity-60 disabled:cursor-not-allowed ${
+                        active
+                          ? plan.activeCardClass
+                          : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 cursor-pointer"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${plan.dotClass}`} />
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white">
+                          {plan.label}
+                        </span>
+                      </div>
+                      <span className="block text-[11px] font-mono text-slate-500 dark:text-slate-400">
+                        {plan.priceHint}
+                      </span>
+                      <span className="block text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        {plan.tagline}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* Sezione Booleani (Moduli Abilitati) */}
-            <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
-                <LayoutGrid className="w-4 h-4 text-slate-400" /> Moduli Attivi
-                dell'Hub
-              </h3>
+            <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                  <LayoutGrid className="w-4 h-4 text-slate-400" /> Moduli Attivi
+                  dell'Hub
+                </h3>
+                {isCardPlan && (
+                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    Disabilitati nel piano Card (solo biglietto da visita)
+                  </span>
+                )}
+              </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 {/* Switch Products */}
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all cursor-pointer ${
-                    styleSettings.has_products
-                      ? "bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
-                      : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all ${
+                    isCardPlan || !isAdmin
+                      ? "opacity-50 cursor-not-allowed bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                      : styleSettings.has_products
+                      ? "cursor-pointer bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
+                      : "cursor-pointer bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
                   <input
-                    disabled={!isAdmin}
+                    disabled={!isAdmin || isCardPlan}
                     type="checkbox"
-                    checked={styleSettings.has_products}
+                    checked={isCardPlan ? false : styleSettings.has_products}
                     onChange={(e) =>
                       setStyleSettings({
                         ...styleSettings,
                         has_products: e.target.checked,
                       })
                     }
-                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700"
+                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed"
                   />
                   <div>
                     <div className="flex items-center gap-2">
@@ -724,23 +804,25 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
                 {/* Switch Dishes */}
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all cursor-pointer ${
-                    styleSettings.has_dishes
-                      ? "bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
-                      : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all ${
+                    isCardPlan || !isAdmin
+                      ? "opacity-50 cursor-not-allowed bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                      : styleSettings.has_dishes
+                      ? "cursor-pointer bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
+                      : "cursor-pointer bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
                   <input
-                    disabled={!isAdmin}
+                    disabled={!isAdmin || isCardPlan}
                     type="checkbox"
-                    checked={styleSettings.has_dishes}
+                    checked={isCardPlan ? false : styleSettings.has_dishes}
                     onChange={(e) =>
                       setStyleSettings({
                         ...styleSettings,
                         has_dishes: e.target.checked,
                       })
                     }
-                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700"
+                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed"
                   />
                   <div>
                     <div className="flex items-center gap-2">
@@ -757,23 +839,25 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
                 {/* Switch Services */}
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all cursor-pointer ${
-                    styleSettings.has_services
-                      ? "bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
-                      : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all ${
+                    isCardPlan || !isAdmin
+                      ? "opacity-50 cursor-not-allowed bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                      : styleSettings.has_services
+                      ? "cursor-pointer bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
+                      : "cursor-pointer bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
                   <input
-                    disabled={!isAdmin}
+                    disabled={!isAdmin || isCardPlan}
                     type="checkbox"
-                    checked={styleSettings.has_services}
+                    checked={isCardPlan ? false : styleSettings.has_services}
                     onChange={(e) =>
                       setStyleSettings({
                         ...styleSettings,
                         has_services: e.target.checked,
                       })
                     }
-                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700"
+                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed"
                   />
                   <div>
                     <div className="flex items-center gap-2">
@@ -790,23 +874,25 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
 
                 {/* Switch Booking */}
                 <label
-                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all cursor-pointer ${
-                    styleSettings.has_booking
-                      ? "bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
-                      : "bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                  className={`flex items-start gap-3 p-4 rounded-2xl border transition-all ${
+                    isCardPlan || !isAdmin
+                      ? "opacity-50 cursor-not-allowed bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
+                      : styleSettings.has_booking
+                      ? "cursor-pointer bg-indigo-50/50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-800"
+                      : "cursor-pointer bg-slate-50/50 dark:bg-slate-950/40 border-slate-200/80 dark:border-slate-800"
                   }`}
                 >
                   <input
-                    disabled={!isAdmin}
+                    disabled={!isAdmin || isCardPlan}
                     type="checkbox"
-                    checked={styleSettings.has_booking}
+                    checked={isCardPlan ? false : styleSettings.has_booking}
                     onChange={(e) =>
                       setStyleSettings({
                         ...styleSettings,
                         has_booking: e.target.checked,
                       })
                     }
-                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700"
+                    className="mt-1 h-4 w-4 rounded text-indigo-600 focus:ring-indigo-500 border-slate-300 dark:border-slate-700 disabled:cursor-not-allowed"
                   />
                   <div>
                     <div className="flex items-center gap-2">

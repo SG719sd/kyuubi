@@ -46,9 +46,11 @@ export interface HubOverviewData {
   note?: string | null;
   is_visible: boolean | null;
   is_active: boolean | null;
+  piano?: string | null;
   has_services?: boolean | null;
   has_products?: boolean | null;
   has_dishes?: boolean | null;
+  has_booking?: boolean | null;
   indirizzo: string | null;
   citta: string | null;
   email: string | null;

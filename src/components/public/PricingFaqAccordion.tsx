@@ -5,9 +5,9 @@ import { ChevronDown } from 'lucide-react';
 
 const FAQ_ITEMS = [
   {
-    question: 'Qual è la differenza tra Vetrina, Base/Plus/Ultra e Hub+?',
+    question: 'Qual è la differenza tra Card, Base/Plus/Ultra e Hub+?',
     answer:
-      'Vetrina (€0) è una semplice pagina di presentazione con orari, contatti, link e QR Code. Base, Plus e Ultra includono catalogo, rubrica clienti e agenda interna privata (la vedi e la compili solo tu): cambia solo la capienza. Hub+ aggiunge l’agenda pubblica così i clienti prenotano online in autonomia.',
+      'Card (€0) è il tuo biglietto da visita digitale con orari, contatti, link e QR Code. Base, Plus e Ultra includono catalogo, rubrica clienti e agenda interna privata (la vedi e la compili solo tu): cambia solo la capienza. Hub+ aggiunge l’agenda pubblica così i clienti prenotano online in autonomia.',
   },
   {
     question: 'Come funzionano il prezzo del 1° anno e il rinnovo?',

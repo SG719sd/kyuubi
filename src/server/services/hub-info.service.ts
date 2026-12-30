@@ -33,14 +33,16 @@ export class HubInfoService {
   static async updateStyleSettings(hubId: string, input: UpdateHubStyleSettingsInput) {
     const validated = updateHubStyleSettingsSchema.parse(input);
     const styleVal = validated.style || validated.type || 'default';
+    const isCardPlan = validated.piano === 'card';
     return await HubInfoRepository.updateHub(hubId, {
-      has_products: validated.has_products,
-      has_dishes: validated.has_dishes,
-      has_services: validated.has_services,
-      has_booking: validated.has_booking,
+      has_products: isCardPlan ? false : validated.has_products,
+      has_dishes: isCardPlan ? false : validated.has_dishes,
+      has_services: isCardPlan ? false : validated.has_services,
+      has_booking: isCardPlan ? false : validated.has_booking,
       is_visible: validated.is_visible,
       style: styleVal,
       palette: validated.palette,
+      ...(validated.piano !== undefined ? { piano: validated.piano } : {}),
     });
   }
 

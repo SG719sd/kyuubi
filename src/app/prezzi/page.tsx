@@ -17,7 +17,7 @@ import PricingFaqAccordion from '@/components/public/PricingFaqAccordion';
 export const metadata = {
   title: 'Prezzi · EazyHubs',
   description:
-    'Prezzi mensili chiari con contratto annuale: Vetrina €0, Base, Plus e Ultra da €8,25 a €16,60/mese (agenda privata), Hub+ a €24,90/mese (agenda pubblica).',
+    'Prezzi mensili chiari con contratto annuale: Card €0, Base, Plus e Ultra da €8,25 a €16,60/mese (agenda privata), Hub+ a €24,90/mese (agenda pubblica).',
 };
 
 const PAID_PLANS = [
@@ -363,14 +363,14 @@ export default function PricingPage() {
               <div className="space-y-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <h3 className="text-base font-extrabold text-slate-950 dark:text-white">
-                    Vetrina · €0/mese
+                    Card · €0/mese
                   </h3>
                   <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200/60 dark:border-emerald-800/60">
                     Gratis per sempre
                   </span>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                  Solo pagina di presentazione con logo, foto, indirizzo, orari, contatti, link e QR Code da stampare. Fai tutto tu, senza cataloghi, rubrica né agenda.
+                  Il tuo biglietto da visita digitale con logo, foto, indirizzo, orari, contatti, link e QR Code da stampare. Fai tutto tu, senza cataloghi, rubrica né agenda.
                 </p>
               </div>
             </div>
@@ -405,7 +405,7 @@ export default function PricingPage() {
                     Funzione / Limite
                   </th>
                   <th className="py-4 px-3 text-center">
-                    <div className="text-sm font-extrabold text-slate-950 dark:text-white">Vetrina</div>
+                    <div className="text-sm font-extrabold text-slate-950 dark:text-white">Card</div>
                     <div className="text-xs font-mono text-slate-500">€0/mese</div>
                     <div className="text-[10px] font-medium text-slate-400">per sempre</div>
                   </th>

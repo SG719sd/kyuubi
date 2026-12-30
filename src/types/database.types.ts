@@ -177,6 +177,7 @@ export type Database = {
           note: string | null
           orari_apertura: string | null
           palette: string | null
+          piano: string | null
           provincia: string | null
           sito_web: string | null
           slug: string
@@ -210,6 +211,7 @@ export type Database = {
           note?: string | null
           orari_apertura?: string | null
           palette?: string | null
+          piano?: string | null
           provincia?: string | null
           sito_web?: string | null
           slug: string
@@ -243,6 +245,7 @@ export type Database = {
           note?: string | null
           orari_apertura?: string | null
           palette?: string | null
+          piano?: string | null
           provincia?: string | null
           sito_web?: string | null
           slug?: string

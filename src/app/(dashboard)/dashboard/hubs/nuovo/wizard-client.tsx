@@ -23,6 +23,7 @@ import {
   X
 } from 'lucide-react';
 import { CATEGORY_OPTIONS, PALETTE_OPTIONS, TYPE_OPTIONS } from '@/utils/constants/dropdown';
+import { PLAN_OPTIONS, getPlanOption, type PlanCode } from '@/lib/plans';
 
 
 const INITIAL_FORM: CreateHubWizardDTO = {
@@ -33,10 +34,11 @@ const INITIAL_FORM: CreateHubWizardDTO = {
   categoria: 'nc',
   type: 'default',
   palette: 'default',
+  piano: 'card',
   has_products: false,
   has_dishes: false,
   has_services: false,
-  has_booking: true,
+  has_booking: false,
   is_visible: true,
   logo_url: '',
   banner_url: '',
@@ -86,6 +88,24 @@ export function WizardClient() {
       return updated;
     });
   };
+
+  const handleSelectPlan = (plan: PlanCode) => {
+    setFormData((prev) => ({
+      ...prev,
+      piano: plan,
+      ...(plan === 'card'
+        ? {
+            has_booking: false,
+            has_services: false,
+            has_products: false,
+            has_dishes: false,
+          }
+        : {}),
+    }));
+  };
+
+  const isCardPlan = (formData.piano ?? 'card') === 'card';
+  const selectedPlanOption = getPlanOption(formData.piano ?? 'card');
 
   async function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -452,18 +472,68 @@ export function WizardClient() {
               </div>
             </div>
 
+            {/* SELEZIONE PIANO */}
+            <div className="space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
+                  Piano dell'Hub
+                </label>
+                <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${selectedPlanOption.badgeClass}`}>
+                  Selezionato: {selectedPlanOption.label}
+                </span>
+              </div>
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                {PLAN_OPTIONS.map((plan) => {
+                  const active = (formData.piano ?? 'card') === plan.code;
+                  return (
+                    <button
+                      key={plan.code}
+                      type="button"
+                      onClick={() => handleSelectPlan(plan.code)}
+                      className={`text-left p-3 rounded-xl border transition-all cursor-pointer ${
+                        active
+                          ? plan.activeCardClass
+                          : 'bg-slate-50 dark:bg-slate-950 border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700'
+                      }`}
+                    >
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${plan.dotClass}`} />
+                        <span className="text-xs font-extrabold text-slate-900 dark:text-white truncate">
+                          {plan.label}
+                        </span>
+                      </div>
+                      <span className="block text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                        {plan.priceHint}
+                      </span>
+                      <span className="block text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 line-clamp-1">
+                        {plan.tagline}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
             {/* MODULI ABILITATI */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-2 uppercase">
-                Moduli & Funzionalità Abilitate
-              </label>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
+                  Moduli & Funzionalità Abilitate
+                </label>
+                {isCardPlan && (
+                  <span className="text-[11px] font-medium text-emerald-700 dark:text-emerald-300">
+                    Disabilitati nel piano Card (solo biglietto da visita)
+                  </span>
+                )}
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:border-sky-500/50 transition-all">
+                <label className={`flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl transition-all ${isCardPlan ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-sky-500/50'}`}>
                   <input
                     type="checkbox"
-                    checked={formData.has_booking ?? true}
+                    disabled={isCardPlan}
+                    checked={isCardPlan ? false : (formData.has_booking ?? true)}
                     onChange={(e) => updateField('has_booking', e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">Prenotazioni & Calendario</span>
@@ -471,12 +541,13 @@ export function WizardClient() {
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:border-sky-500/50 transition-all">
+                <label className={`flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl transition-all ${isCardPlan ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-sky-500/50'}`}>
                   <input
                     type="checkbox"
-                    checked={formData.has_services || false}
+                    disabled={isCardPlan}
+                    checked={isCardPlan ? false : (formData.has_services || false)}
                     onChange={(e) => updateField('has_services', e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">Catalogo Servizi</span>
@@ -484,12 +555,13 @@ export function WizardClient() {
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:border-sky-500/50 transition-all">
+                <label className={`flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl transition-all ${isCardPlan ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-sky-500/50'}`}>
                   <input
                     type="checkbox"
-                    checked={formData.has_products || false}
+                    disabled={isCardPlan}
+                    checked={isCardPlan ? false : (formData.has_products || false)}
                     onChange={(e) => updateField('has_products', e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">Prodotti & Magazzino</span>
@@ -497,12 +569,13 @@ export function WizardClient() {
                   </div>
                 </label>
 
-                <label className="flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl cursor-pointer hover:border-sky-500/50 transition-all">
+                <label className={`flex items-start gap-3 p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl transition-all ${isCardPlan ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer hover:border-sky-500/50'}`}>
                   <input
                     type="checkbox"
-                    checked={formData.has_dishes || false}
+                    disabled={isCardPlan}
+                    checked={isCardPlan ? false : (formData.has_dishes || false)}
                     onChange={(e) => updateField('has_dishes', e.target.checked)}
-                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500"
+                    className="mt-0.5 rounded border-slate-300 text-sky-600 focus:ring-sky-500 disabled:cursor-not-allowed"
                   />
                   <div>
                     <span className="text-xs font-bold text-slate-700 dark:text-slate-300 block">Piatti & Menù Ristorante</span>
@@ -721,7 +794,15 @@ export function WizardClient() {
                 <span className="text-[10px] font-black uppercase tracking-wider text-slate-400 block">
                   Configurazione & Design
                 </span>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
+                    <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Piano</span>
+                    <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${selectedPlanOption.badgeClass}`}>
+                      <span className={`w-1.5 h-1.5 rounded-full ${selectedPlanOption.dotClass}`} />
+                      {selectedPlanOption.label}
+                    </span>
+                  </div>
+
                   <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Categoria</span>
                     <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">
@@ -747,6 +828,11 @@ export function WizardClient() {
                 {/* BADGES MODULI ATTIVI */}
                 <div className="pt-2 flex flex-wrap items-center gap-2">
                   <span className="text-[11px] font-bold text-slate-500 mr-1">Moduli:</span>
+                  {formData.has_booking && (
+                    <span className="px-2.5 py-1 bg-blue-500/10 text-blue-600 dark:text-blue-400 rounded-lg text-[11px] font-bold border border-blue-500/20">
+                      Prenotazioni
+                    </span>
+                  )}
                   {formData.has_products && (
                     <span className="px-2.5 py-1 bg-sky-500/10 text-sky-600 dark:text-sky-400 rounded-lg text-[11px] font-bold border border-sky-500/20">
                       Prodotti
@@ -762,8 +848,10 @@ export function WizardClient() {
                       Servizi
                     </span>
                   )}
-                  {!formData.has_products && !formData.has_dishes && !formData.has_services && (
-                    <span className="text-slate-400 italic">Nessun modulo abilitato</span>
+                  {!formData.has_booking && !formData.has_products && !formData.has_dishes && !formData.has_services && (
+                    <span className="text-slate-400 italic">
+                      {isCardPlan ? 'Nessun modulo (solo biglietto da visita)' : 'Nessun modulo abilitato'}
+                    </span>
                   )}
                 </div>
               </div>

@@ -33,6 +33,9 @@ export class CreateHubOrchestrator {
     }
 
     // 2. Creazione dell'Hub
+    const selectedPlan = validatedDto.piano ?? "card";
+    const isCardPlan = selectedPlan === "card";
+
     const hub = await HubService.createHub({
       id_user: dto.userId,
       nome: validatedDto.nome,
@@ -42,10 +45,11 @@ export class CreateHubOrchestrator {
       style: validatedDto.style || validatedDto.type || "default",
       categoria: validatedDto.categoria || "default",
       palette: validatedDto.palette || "emerald",
-      has_products: validatedDto.has_products ?? false,
-      has_dishes: validatedDto.has_dishes ?? false,
-      has_services: validatedDto.has_services ?? false,
-      has_booking: validatedDto.has_booking ?? true,
+      piano: selectedPlan,
+      has_products: isCardPlan ? false : (validatedDto.has_products ?? false),
+      has_dishes: isCardPlan ? false : (validatedDto.has_dishes ?? false),
+      has_services: isCardPlan ? false : (validatedDto.has_services ?? false),
+      has_booking: isCardPlan ? false : (validatedDto.has_booking ?? true),
       indirizzo: validatedDto.indirizzo || null,
       citta: validatedDto.citta || null,
       cap: validatedDto.cap || null,
