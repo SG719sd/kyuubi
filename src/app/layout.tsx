@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   },
   description:
     'Ecosistema modulare per soluzioni gestionali su misura: automazione processi, magazzino QR Code, agenda prenotazioni e catalogo integrato per Hub.',
-  metadataBase: new URL('https://kyuubi.eazyhubs.com'), // Sostituisci con il dominio effettivo se diverso (es. kyuubi.it)
+  metadataBase: new URL('https://kyuubi.eazyhubs.com'),
 
   // 2. WebApp Manifest per Android / PWA
   manifest: '/manifest.json',
@@ -73,11 +73,11 @@ export const metadata: Metadata = {
     title: 'Kyuubi Engine | L\'Intelligenza che muove il tuo Business',
     description:
       'Soluzioni gestionali su misura che si adattano al tuo modo di lavorare. Moduli di Gestione, Magazzino, Prenotazioni ed E-commerce.',
-    url: 'https://kyuubi.eazyhubs.com', // Sostituisci con il dominio effettivo
+    url: 'https://kyuubi.eazyhubs.com',
     siteName: 'Kyuubi Engine',
     images: [
       {
-        url: '/logo.png', // O inserisci qui l'URL dell'immagine di anteprima Open Graph
+        url: '/logo.png',
         width: 1200,
         height: 630,
         alt: 'Kyuubi Engine - Ecosistema Modulare Gestionale',
@@ -119,28 +119,28 @@ const jsonLdData = {
   hasPart: [
     {
       '@type': 'WebPage',
-      name: 'Demo Pubblica',
-      url: 'https://kyuubi.eazyhubs.com/demo',
+      name: 'Prezzi e Piani',
+      url: 'https://kyuubi.eazyhubs.com/prezzi',
     },
     {
       '@type': 'WebPage',
-      name: 'Gestionale',
-      url: 'https://kyuubi.eazyhubs.com/gestionale',
+      name: 'Supporto e Assistenza',
+      url: 'https://kyuubi.eazyhubs.com/supporto',
     },
     {
       '@type': 'WebPage',
-      name: 'Magazzino',
-      url: 'https://kyuubi.eazyhubs.com/magazzino',
+      name: 'Accedi o Registrati',
+      url: 'https://kyuubi.eazyhubs.com/login',
     },
     {
       '@type': 'WebPage',
-      name: 'Prenotazioni',
-      url: 'https://kyuubi.eazyhubs.com/prenotazioni',
+      name: 'Privacy Policy',
+      url: 'https://kyuubi.eazyhubs.com/privacy-policy',
     },
     {
       '@type': 'WebPage',
-      name: 'Consulenza Dedicata',
-      url: 'https://kyuubi.eazyhubs.com/consulenza',
+      name: 'Termini e Condizioni',
+      url: 'https://kyuubi.eazyhubs.com/termini-servizio',
     },
   ],
 };

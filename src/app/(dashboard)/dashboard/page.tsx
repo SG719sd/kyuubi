@@ -13,6 +13,7 @@ import {
   Building2
 } from 'lucide-react';
 import { ImageFallback } from '@/components/ui/image-fallback';
+import { PLAN_CODES, getPlanOption } from '@/lib/plans';
 
 
 export default async function DashboardPage() {
@@ -31,6 +32,14 @@ export default async function DashboardPage() {
   const initialLetter = userProfile?.nome 
     ? userProfile.nome[0].toUpperCase() 
     : (authUser.email ? authUser.email[0].toUpperCase() : 'K');
+
+  const hubPlanOptions = userHubs.map((hub) => getPlanOption(hub.piano));
+  const highestPlan =
+    hubPlanOptions.length > 0
+      ? hubPlanOptions.reduce((best, curr) =>
+          PLAN_CODES.indexOf(curr.code) > PLAN_CODES.indexOf(best.code) ? curr : best
+        )
+      : null;
 
   return (
     <div className="min-h-screen bg-white dark:bg-slate-950 text-slate-900 dark:text-white p-4 md:p-8 transition-colors">
@@ -80,8 +89,21 @@ export default async function DashboardPage() {
               <Layers className="w-6 h-6" />
             </div>
             <div>
-              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">Piano Kyuubi</span>
-              <span className="text-sm font-extrabold text-amber-600 dark:text-amber-400">STARTER</span>
+              <span className="text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider block">
+                Piano Attivo
+              </span>
+              {highestPlan ? (
+                <div className="flex items-center gap-1.5 mt-0.5">
+                  <span className={`w-2.5 h-2.5 rounded-full shrink-0 ${highestPlan.dotClass}`} />
+                  <span className="text-sm font-extrabold text-slate-900 dark:text-white uppercase">
+                    {highestPlan.label}
+                  </span>
+                </div>
+              ) : (
+                <span className="text-sm font-extrabold text-slate-500 dark:text-slate-400">
+                  NESSUNO
+                </span>
+              )}
             </div>
           </div>
         </div>

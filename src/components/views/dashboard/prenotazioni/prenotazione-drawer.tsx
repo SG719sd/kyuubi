@@ -87,7 +87,6 @@ export default function PrenotazioneDrawer({
   servizi,
   prodotti = EMPTY_LIST,
   piatti = EMPTY_LIST,
-  initialItemType,
   mode = 'prenotazione',
 }: Props) {
   const router = useRouter();

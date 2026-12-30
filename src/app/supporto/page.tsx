@@ -112,10 +112,14 @@ export default function SupportoPage() {
 
             <div className="space-y-1">
               <h3 className="font-semibold text-slate-900 dark:text-white">
-                Cosa comporta la fase BETA gratuita?
+                Quali piani sono disponibili per il mio Hub?
               </h3>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Tutte le funzionalità (compresi menù, listini e prenotazioni) sono al momento gratuite. L'Hub base rimarrà gratuito per sempre anche al termine della Beta.
+                Puoi scegliere tra <strong>Card</strong>, <strong>Base</strong>, <strong>Plus</strong>, <strong>Ultra</strong> e <strong>Hub+</strong> in base ai moduli di cui hai bisogno (servizi, prodotti, piatti e agenda). Consulta i dettagli completi nella pagina{' '}
+                <Link href="/prezzi" className="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+                  Prezzi
+                </Link>
+                .
               </p>
             </div>
           </div>
