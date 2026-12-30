@@ -426,7 +426,7 @@ export default function ProfessionistaDrawer({
               </label>
               <label className="flex justify-between items-center cursor-pointer select-none py-1 gap-3">
                 <span className="text-xs font-medium text-slate-700 dark:text-slate-300">
-                  Visibile nel profilo
+                  Visibile nel profilo e nelle agende
                 </span>
                 <input
                   type="checkbox"

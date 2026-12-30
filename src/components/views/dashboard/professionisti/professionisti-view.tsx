@@ -112,6 +112,14 @@ export default function ProfessionistiView({
                   ★
                 </span>
               )}
+              {prof.is_visible === false && (
+                <span
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400"
+                  title="Nascosto dal profilo pubblico e dalle agende"
+                >
+                  Nascosto
+                </span>
+              )}
               <span className={`text-[10px] font-semibold px-2 py-0.5 rounded-full ${
                 prof.is_active 
                   ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400' 

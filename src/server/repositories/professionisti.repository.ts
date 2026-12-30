@@ -19,8 +19,9 @@ export class ProfessionistiRepository {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from('professionisti')
-      .select('id, id_hub, id_user, nome, ruolo, colore, admin, is_active')
+      .select('id, id_hub, id_user, nome, ruolo, colore, admin, is_active, is_visible')
       .eq('id_hub', hubId)
+      .eq('is_visible', true)
       .is('deleted_at', null)
       .order('created_at', { ascending: false });
 
