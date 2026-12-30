@@ -7,6 +7,7 @@ export const updateHubGeneralSchema = z.object({
   nome: z.string().min(2, 'Il nome deve avere almeno 2 caratteri').max(150),
   slug: z.string().min(2).max(100).regex(/^[a-z0-9-]+$/, 'Lo slug può contenere solo lettere minuscole, numeri e trattini'),
   categoria: z.string().max(100).default('Non Specificata'),
+  sottocategoria: z.string().max(100).nullable().optional(),
   email: z.string().email('Email non valida').max(255),
   telefono: z.string().max(30).nullable().optional(),
   indirizzo: z.string().max(255).nullable().optional(),

@@ -31,7 +31,8 @@ const INITIAL_FORM: CreateHubWizardDTO = {
   slug: '',
   email: '',
   telefono: '',
-  categoria: 'nc',
+  categoria: 'Non Specificata',
+  sottocategoria: '',
   type: 'default',
   palette: 'default',
   piano: 'card',
@@ -424,8 +425,41 @@ export function WizardClient() {
               <span className="text-xs font-bold text-slate-400">(Opzionale - Saltabile)</span>
             </div>
 
-            {/* TYPE, CATEGORIA, PALETTE */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            {/* TYPE, CATEGORIA, SOTTOCATEGORIA, PALETTE */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">
+                  Categoria
+                </label>
+                <select
+                  value={formData.categoria || 'Non Specificata'}
+                  onChange={(e) => updateField('categoria', e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
+                >
+                  {!CATEGORY_OPTIONS.some((opt) => opt.value === formData.categoria) &&
+                    formData.categoria && (
+                      <option value={formData.categoria}>{formData.categoria}</option>
+                    )}
+                  {CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">
+                  Sottocategoria
+                </label>
+                <input
+                  type="text"
+                  maxLength={100}
+                  value={formData.sottocategoria || ''}
+                  onChange={(e) => updateField('sottocategoria', e.target.value)}
+                  placeholder="es. Barbiere uomo, Pizzeria, default"
+                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
+                />
+              </div>
+
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">
                   Tipo Layout
@@ -436,21 +470,6 @@ export function WizardClient() {
                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
                 >
                   {TYPE_OPTIONS.map((opt) => (
-                    <option key={opt.value} value={opt.value}>{opt.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1 uppercase">
-                  Categoria
-                </label>
-                <select
-                  value={formData.categoria || 'nc'}
-                  onChange={(e) => updateField('categoria', e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-sm font-medium"
-                >
-                  {CATEGORY_OPTIONS.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
                 </select>
@@ -805,8 +824,11 @@ export function WizardClient() {
 
                   <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200/60 dark:border-slate-800/60">
                     <span className="text-[10px] text-slate-400 uppercase font-semibold block mb-0.5">Categoria</span>
-                    <span className="font-bold text-slate-800 dark:text-slate-200 capitalize">
+                    <span className="font-bold text-slate-800 dark:text-slate-200 capitalize block truncate">
                       {CATEGORY_OPTIONS.find((c) => c.value === formData.categoria)?.label || formData.categoria || 'Nessuna'}
+                    </span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400 block truncate">
+                      {formData.sottocategoria?.trim() || 'default'}
                     </span>
                   </div>
 

@@ -21,6 +21,8 @@ export class HubInfoService {
     const validated = updateHubGeneralSchema.parse(input);
     return await HubInfoRepository.updateHub(hubId, {
       ...validated,
+      categoria: validated.categoria?.trim() || 'nc',
+      sottocategoria: validated.sottocategoria?.trim() || 'default',
       note: validated.note?.trim() || null,
     });
   }

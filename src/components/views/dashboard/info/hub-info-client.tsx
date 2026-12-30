@@ -27,7 +27,11 @@ import {
   CalendarCheck,
   LayoutGrid,
 } from "lucide-react";
-import { PALETTE_OPTIONS, TYPE_OPTIONS } from "@/utils/constants/dropdown";
+import {
+  CATEGORY_OPTIONS,
+  PALETTE_OPTIONS,
+  TYPE_OPTIONS,
+} from "@/utils/constants/dropdown";
 import { HubBannerUploader } from "@/components/views/dashboard/hub-banner-uploader";
 import {
   PLAN_OPTIONS,
@@ -65,6 +69,7 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
     nome: initialData.hub.nome || "",
     slug: initialData.hub.slug || "",
     categoria: initialData.hub.categoria || "Non Specificata",
+    sottocategoria: initialData.hub.sottocategoria || "",
     email: initialData.hub.email || "",
     telefono: initialData.hub.telefono || "",
     indirizzo: initialData.hub.indirizzo || "",
@@ -139,6 +144,8 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
         if (res.newSlug && res.newSlug !== slugHub) {
           redirecting = true;
           router.push(`/dashboard/hubs/${res.newSlug}/gestione/info`);
+        } else {
+          router.refresh();
         }
       } else {
         setMessage({
@@ -414,6 +421,51 @@ export function HubInfoClient({ slugHub, isAdmin, initialData }: Props) {
                   value={general.sito_web}
                   onChange={(e) =>
                     setGeneral({ ...general, sito_web: e.target.value })
+                  }
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Categoria
+                </label>
+                <select
+                  disabled={!isAdmin}
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                  value={general.categoria}
+                  onChange={(e) =>
+                    setGeneral({ ...general, categoria: e.target.value })
+                  }
+                >
+                  {!CATEGORY_OPTIONS.some(
+                    (opt) => opt.value === general.categoria
+                  ) &&
+                    general.categoria && (
+                      <option value={general.categoria}>
+                        {general.categoria}
+                      </option>
+                    )}
+                  {CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.value} value={opt.value}>
+                      {opt.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-2">
+                  Sottocategoria
+                </label>
+                <input
+                  disabled={!isAdmin}
+                  type="text"
+                  maxLength={100}
+                  placeholder="es. Barbiere uomo, Pizzeria, default"
+                  className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950 text-slate-900 dark:text-white text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 disabled:opacity-60 disabled:cursor-not-allowed transition-all"
+                  value={general.sottocategoria}
+                  onChange={(e) =>
+                    setGeneral({ ...general, sottocategoria: e.target.value })
                   }
                 />
               </div>

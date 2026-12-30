@@ -24,6 +24,7 @@ export interface Hub {
   palette?: string | null;
   piano?: string | null;
   categoria: string;
+  sottocategoria?: string | null;
   has_products: boolean;
   has_dishes: boolean;
   has_services: boolean;
@@ -56,6 +57,7 @@ export interface CreateHubWizardDTO {
   email: string;
   telefono?: string;
   categoria?: string;
+  sottocategoria?: string;
   style?: string;
   type?: string;
   palette?: string;

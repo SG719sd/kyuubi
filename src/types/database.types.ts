@@ -156,6 +156,7 @@ export type Database = {
           banner_url: string | null
           cap: string | null
           categoria: string
+          sottocategoria: string | null
           citta: string | null
           created_at: string
           data_scadenza: string | null
@@ -190,6 +191,7 @@ export type Database = {
           banner_url?: string | null
           cap?: string | null
           categoria?: string
+          sottocategoria?: string | null
           citta?: string | null
           created_at?: string
           data_scadenza?: string | null
@@ -224,6 +226,7 @@ export type Database = {
           banner_url?: string | null
           cap?: string | null
           categoria?: string
+          sottocategoria?: string | null
           citta?: string | null
           created_at?: string
           data_scadenza?: string | null
