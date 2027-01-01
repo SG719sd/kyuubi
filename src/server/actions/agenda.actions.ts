@@ -36,7 +36,12 @@ export async function listAgendaRangeAction(
     const safeModule = assertModule(module);
     const ctx = await requireHubMember(hubId);
     const res = await AgendaService.listRange(safeModule, ctx.hubId, options);
-    return { success: true as const, data: res.items, migrationRequired: Boolean(res.migrationRequired) };
+    return {
+      success: true as const,
+      data: res.items,
+      truncated: Boolean(res.truncated),
+      migrationRequired: Boolean(res.migrationRequired),
+    };
   } catch (err: unknown) {
     return {
       success: false as const,

@@ -95,6 +95,24 @@ export class AgendaService {
     };
   }
 
+  static getCurrentWeekWindow() {
+    const now = new Date();
+    const start = new Date(now);
+    start.setHours(0, 0, 0, 0);
+    const day = start.getDay();
+    const diff = day === 0 ? -6 : 1 - day;
+    start.setDate(start.getDate() + diff);
+
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    end.setHours(23, 59, 59, 999);
+
+    return {
+      startDate: start.toISOString(),
+      endDate: end.toISOString(),
+    };
+  }
+
   static async listWindow(module: AgendaModule, hubId: string) {
     const { startDate, endDate } = this.getDefaultOperationalWindow();
     const [listRes, syncSignature] = await Promise.all([
@@ -102,16 +120,37 @@ export class AgendaService {
         startDate,
         endDate,
         includeUntimed: true,
+        ascending: true,
         limit: 300,
       }),
       AgendaRepository.getSyncSignature(module, hubId),
     ]);
 
-    const items = await this.attachItemTitles(hubId, listRes.items);
+    let combinedRows = listRes.items;
+    const windowTruncated = Boolean(listRes.truncated);
+
+    // Se la finestra -7/+30 supera il limite, garantiamo comunque il caricamento
+    // completo della settimana corrente in cui atterra l'utente.
+    if (windowTruncated && !listRes.migrationRequired) {
+      const week = this.getCurrentWeekWindow();
+      const weekRes = await AgendaRepository.listByHubId(module, hubId, {
+        startDate: week.startDate,
+        endDate: week.endDate,
+        includeUntimed: false,
+        ascending: true,
+        limit: 500,
+      });
+      const byId = new Map<number, AgendaRecord>(combinedRows.map((r) => [r.id, r]));
+      for (const row of weekRes.items) byId.set(row.id, row);
+      combinedRows = Array.from(byId.values());
+    }
+
+    const items = await this.attachItemTitles(hubId, combinedRows);
 
     return {
       items,
       migrationRequired: Boolean(listRes.migrationRequired),
+      windowTruncated,
       windowStart: startDate,
       windowEnd: endDate,
       syncSignature,
@@ -122,8 +161,12 @@ export class AgendaService {
     module: AgendaModule,
     hubId: string,
     options?: ListAgendaOptions
-  ): Promise<{ items: AgendaRecord[]; migrationRequired?: boolean }> {
-    const res = await AgendaRepository.listByHubId(module, hubId, options);
+  ): Promise<{ items: AgendaRecord[]; truncated?: boolean; migrationRequired?: boolean }> {
+    const res = await AgendaRepository.listByHubId(module, hubId, {
+      ...options,
+      ascending: options?.ascending ?? true,
+      limit: Math.min(options?.limit ?? 500, 500),
+    });
     return {
       ...res,
       items: await this.attachItemTitles(hubId, res.items),
@@ -181,7 +224,8 @@ export class AgendaService {
       startDate,
       endDate,
       includeUntimed: true,
-      limit: 500,
+      ascending: true,
+      limit: 300,
     });
 
     const items = await this.attachItemTitles(hubId, listRes.items);
@@ -192,6 +236,7 @@ export class AgendaService {
       items,
       windowStart: startDate,
       windowEnd: endDate,
+      windowTruncated: Boolean(listRes.truncated),
       migrationRequired: Boolean(listRes.migrationRequired),
     };
   }

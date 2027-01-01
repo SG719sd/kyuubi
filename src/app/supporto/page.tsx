@@ -122,6 +122,62 @@ export default function SupportoPage() {
                 .
               </p>
             </div>
+
+            <hr className="border-slate-100 dark:border-slate-800" />
+
+            <div className="space-y-1">
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                Posso gestire il team senza mostrare un profilo amministratore in agenda?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Sì. Dalla sezione <strong>Professionisti</strong> puoi disattivare la visibilità di un membro del team: continuerà a mantenere i propri permessi di modifica e gestione, ma non comparirà come colonna o opzione prenotabile nelle agende e nella vetrina pubblica.
+              </p>
+            </div>
+
+            <hr className="border-slate-100 dark:border-slate-800" />
+
+            <div className="space-y-1">
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                Come funzionano il calendario e la vista elenco?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                La vista <strong>Agenda</strong> adatta automaticamente le fasce orarie in base agli orari del tuo Hub (con spostamento rapido via trascinamento tra giorni e operatori). La vista <strong>Elenco</strong> permette invece ricerche, filtri per stato e operatore e intervalli personalizzati su tutto lo storico.
+              </p>
+            </div>
+
+            <hr className="border-slate-100 dark:border-slate-800" />
+
+            <div className="space-y-1">
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                L&apos;account è condiviso con EazyHubs? Come vengono tutelati i dati?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Sì, il tuo profilo è unico per l&apos;ecosistema EazyHubs / Kyuubi. I dati personali non vengono mai condivisi automaticamente con le attività senza il tuo consenso esplicito. Puoi consultare tutti i dettagli in{' '}
+                <Link href="/privacy-policy" className="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+                  Privacy Policy
+                </Link>{' '}
+                e{' '}
+                <Link href="/termini-servizio" className="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+                  Termini di Servizio
+                </Link>
+                .
+              </p>
+            </div>
+
+            <hr className="border-slate-100 dark:border-slate-800" />
+
+            <div className="space-y-1">
+              <h3 className="font-semibold text-slate-900 dark:text-white">
+                Ho dimenticato la password o voglio disattivare l&apos;account: cosa faccio?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+                Puoi reimpostare la password direttamente dalla pagina di{' '}
+                <Link href="/login" className="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+                  Accesso
+                </Link>
+                . Per scollegare il tuo profilo da un singolo Hub o gestire la disattivazione dell&apos;account globale, apri la sezione <strong>Profilo</strong> nella tua Dashboard o contattaci via email o WhatsApp.
+              </p>
+            </div>
           </div>
         </div>
 

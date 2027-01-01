@@ -60,6 +60,7 @@ export interface UnifiedAgendaViewProps {
   module: AgendaModule;
   initialRecords: AgendaRecord[];
   initialWindow?: { start: string; end: string };
+  initialWindowTruncated?: boolean;
   initialSyncSignature?: string | null;
   initialMigrationRequired?: boolean;
   initialUrlState?: AgendaUrlState;
@@ -204,6 +205,7 @@ export function UnifiedAgendaView({
   module,
   initialRecords,
   initialWindow,
+  initialWindowTruncated = false,
   initialSyncSignature,
   initialMigrationRequired = false,
   initialUrlState,
@@ -273,7 +275,41 @@ export function UnifiedAgendaView({
   const toast = useToast();
   const [advancingId, setAdvancingId] = useState<number | null>(null);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
+  const [isLoadingRange, setIsLoadingRange] = useState<boolean>(false);
   const rangeFetchLockRef = useRef<Set<string>>(new Set());
+  const activeRangeRef = useRef<{
+    startIso: string;
+    endIso: string;
+    dayStartIso?: string;
+    dayEndIso?: string;
+  } | null>(null);
+  const coveredRangesRef = useRef<Array<{ start: number; end: number }>>(
+    initialWindow && !initialWindowTruncated
+      ? [{ start: Date.parse(initialWindow.start), end: Date.parse(initialWindow.end) }]
+      : []
+  );
+  const requestedWeekKeysRef = useRef<Set<string>>(new Set());
+
+  const addCoveredRange = useCallback((startIso: string, endIso: string) => {
+    const start = Date.parse(startIso);
+    const end = Date.parse(endIso);
+    if (Number.isNaN(start) || Number.isNaN(end)) return;
+    const merged = [...coveredRangesRef.current, { start, end }].sort((a, b) => a.start - b.start);
+    const out: Array<{ start: number; end: number }> = [];
+    for (const seg of merged) {
+      const prev = out[out.length - 1];
+      if (!prev || seg.start > prev.end + 1000) {
+        out.push({ ...seg });
+      } else {
+        prev.end = Math.max(prev.end, seg.end);
+      }
+    }
+    coveredRangesRef.current = out;
+  }, []);
+
+  const isRangeCovered = useCallback((startMs: number, endMs: number) => {
+    return coveredRangesRef.current.some((r) => r.start <= startMs && r.end >= endMs);
+  }, []);
 
   useEffect(() => {
     if (drawerOpen) return;
@@ -291,12 +327,137 @@ export function UnifiedAgendaView({
     }
   }, [toast]);
 
+  const fetchRangeSlice = useCallback(
+    async (startIso: string, endIso: string, force = false): Promise<boolean> => {
+      const sReq = Date.parse(startIso);
+      const eReq = Date.parse(endIso);
+      if (Number.isNaN(sReq) || Number.isNaN(eReq)) return false;
+      if (!force && isRangeCovered(sReq, eReq)) return false;
+
+      const key = `${startIso}_${endIso}`;
+      if (rangeFetchLockRef.current.has(key)) return false;
+      if (!force && requestedWeekKeysRef.current.has(key)) return false;
+      rangeFetchLockRef.current.add(key);
+      setIsLoadingRange(true);
+
+      try {
+        const res = await listAgendaRangeAction(module, hubId, {
+          startDate: startIso,
+          endDate: endIso,
+          includeUntimed: false,
+          limit: 500,
+        });
+        if (res.success) {
+          setMigrationRequired(Boolean(res.migrationRequired));
+          setCalendarRecords((prev) => {
+            const byId = new Map<number, AgendaRecord>();
+            for (const r of prev) {
+              if (!res.truncated && r.tms_inizio) {
+                const t = Date.parse(r.tms_inizio);
+                if (!Number.isNaN(t) && t >= sReq && t <= eReq) continue;
+              }
+              byId.set(r.id, r);
+            }
+            for (const item of res.data) byId.set(item.id, item);
+            return Array.from(byId.values());
+          });
+          requestedWeekKeysRef.current.add(key);
+          if (!res.truncated) {
+            addCoveredRange(startIso, endIso);
+            return false;
+          }
+          return true;
+        }
+        return false;
+      } catch {
+        // Silenzioso: ritenta al prossimo cambio data o refresh manuale
+        return false;
+      } finally {
+        rangeFetchLockRef.current.delete(key);
+        if (rangeFetchLockRef.current.size === 0) {
+          setIsLoadingRange(false);
+        }
+      }
+    },
+    [module, hubId, isRangeCovered, addCoveredRange]
+  );
+
+  // Caricamento lazy mirato per settimana non coperta, con fallback automatico sul singolo giorno
+  // se una settimana supera il tetto di 500 record.
+  const handleCalendarRequestRange = useCallback(
+    async (
+      startIso: string,
+      endIso: string,
+      activeDayStartIso?: string,
+      activeDayEndIso?: string,
+      force = false
+    ) => {
+      activeRangeRef.current = {
+        startIso,
+        endIso,
+        dayStartIso: activeDayStartIso,
+        dayEndIso: activeDayEndIso,
+      };
+      const sReq = Date.parse(startIso);
+      const eReq = Date.parse(endIso);
+      if (Number.isNaN(sReq) || Number.isNaN(eReq)) return;
+      if (!force && isRangeCovered(sReq, eReq)) return;
+
+      const weekKey = `${startIso}_${endIso}`;
+      const weekAlreadyRequested = !force && requestedWeekKeysRef.current.has(weekKey);
+      let weekTruncated = weekAlreadyRequested;
+
+      if (!weekAlreadyRequested) {
+        weekTruncated = await fetchRangeSlice(startIso, endIso, force);
+      }
+
+      if (weekTruncated && activeDayStartIso && activeDayEndIso) {
+        await fetchRangeSlice(activeDayStartIso, activeDayEndIso, force);
+      }
+    },
+    [isRangeCovered, fetchRangeSlice]
+  );
+
   // Allinea i record se i server props vengono aggiornati dopo revalidatePath / router.refresh
   useEffect(() => {
-    setCalendarRecords(initialRecords);
+    setCalendarRecords((prev) => {
+      const active = activeRangeRef.current;
+      const inInitial =
+        active &&
+        initialWindow &&
+        !initialWindowTruncated &&
+        Date.parse(active.startIso) >= Date.parse(initialWindow.start) &&
+        Date.parse(active.endIso) <= Date.parse(initialWindow.end);
+      if (inInitial || !active) return initialRecords;
+      const byId = new Map<number, AgendaRecord>(prev.map((r) => [r.id, r]));
+      for (const item of initialRecords) byId.set(item.id, item);
+      return Array.from(byId.values());
+    });
     setMigrationRequired(initialMigrationRequired);
-    if (initialWindow) setLoadedWindow(initialWindow);
-  }, [initialRecords, initialMigrationRequired, initialWindow]);
+    requestedWeekKeysRef.current.clear();
+    if (initialWindow) {
+      setLoadedWindow(initialWindow);
+      coveredRangesRef.current = initialWindowTruncated
+        ? []
+        : [{ start: Date.parse(initialWindow.start), end: Date.parse(initialWindow.end) }];
+    } else {
+      coveredRangesRef.current = [];
+    }
+    const active = activeRangeRef.current;
+    if (active) {
+      const sReq = Date.parse(active.startIso);
+      const eReq = Date.parse(active.endIso);
+      if (!coveredRangesRef.current.some((r) => r.start <= sReq && r.end >= eReq)) {
+        void handleCalendarRequestRange(
+          active.startIso,
+          active.endIso,
+          active.dayStartIso,
+          active.dayEndIso,
+          true
+        );
+      }
+    }
+  }, [initialRecords, initialMigrationRequired, initialWindow, initialWindowTruncated, handleCalendarRequestRange]);
 
   // Sincronizzazione URL query params (senza reload di pagina)
   useEffect(() => {
@@ -388,60 +549,50 @@ export function UnifiedAgendaView({
     windowEnd: loadedWindow?.end ?? initialWindow?.end,
     isPaused: drawerOpen,
     onMigrationRequired: setMigrationRequired,
-    onSyncSuccess: ({ items, windowStart, windowEnd }) => {
-      setCalendarRecords(items);
-      if (windowStart && windowEnd) setLoadedWindow({ start: windowStart, end: windowEnd });
+    onSyncSuccess: ({ items, windowStart, windowEnd, windowTruncated }) => {
+      const active = activeRangeRef.current;
+      const activeInSyncWindow =
+        !windowTruncated &&
+        active &&
+        windowStart &&
+        windowEnd &&
+        Date.parse(active.startIso) >= Date.parse(windowStart) &&
+        Date.parse(active.endIso) <= Date.parse(windowEnd);
+
+      requestedWeekKeysRef.current.clear();
+
+      if (activeInSyncWindow || !active) {
+        setCalendarRecords(items);
+        if (windowStart && windowEnd) {
+          setLoadedWindow({ start: windowStart, end: windowEnd });
+          coveredRangesRef.current = windowTruncated
+            ? []
+            : [{ start: Date.parse(windowStart), end: Date.parse(windowEnd) }];
+        }
+      } else {
+        setCalendarRecords((prev) => {
+          const byId = new Map<number, AgendaRecord>(prev.map((r) => [r.id, r]));
+          for (const item of items) byId.set(item.id, item);
+          return Array.from(byId.values());
+        });
+        coveredRangesRef.current =
+          !windowTruncated && windowStart && windowEnd
+            ? [{ start: Date.parse(windowStart), end: Date.parse(windowEnd) }]
+            : [];
+        void handleCalendarRequestRange(
+          active.startIso,
+          active.endIso,
+          active.dayStartIso,
+          active.dayEndIso,
+          true
+        );
+      }
+
       if (viewMode === 'elenco') {
         void fetchServerPage();
       }
     },
   });
-
-  // Caricamento lazy finestra estesa quando il calendario esce dalle date già in memoria
-  const handleCalendarRequestRange = useCallback(
-    async (startIso: string, endIso: string) => {
-      if (loadedWindow) {
-        const sReq = new Date(startIso).getTime();
-        const eReq = new Date(endIso).getTime();
-        const sLoad = new Date(loadedWindow.start).getTime();
-        const eLoad = new Date(loadedWindow.end).getTime();
-        if (sReq >= sLoad && eReq <= eLoad) return;
-      }
-
-      const key = `${startIso.slice(0, 10)}_${endIso.slice(0, 10)}`;
-      if (rangeFetchLockRef.current.has(key)) return;
-      rangeFetchLockRef.current.add(key);
-
-      try {
-        const res = await listAgendaRangeAction(module, hubId, {
-          startDate: startIso,
-          endDate: endIso,
-          includeUntimed: true,
-          limit: 400,
-        });
-        if (res.success) {
-          setMigrationRequired(Boolean(res.migrationRequired));
-          setCalendarRecords((prev) => {
-            const byId = new Map<number, AgendaRecord>(prev.map((r) => [r.id, r]));
-            for (const item of res.data) byId.set(item.id, item);
-            return Array.from(byId.values());
-          });
-          setLoadedWindow((prev) => {
-            if (!prev) return { start: startIso, end: endIso };
-            return {
-              start: new Date(prev.start) < new Date(startIso) ? prev.start : startIso,
-              end: new Date(prev.end) > new Date(endIso) ? prev.end : endIso,
-            };
-          });
-        }
-      } catch {
-        // Silenzioso: ritenta al prossimo cambio settimana
-      } finally {
-        rangeFetchLockRef.current.delete(key);
-      }
-    },
-    [module, hubId, loadedWindow]
-  );
 
   // Filtro testuale istantaneo sui record della pagina corrente
   const filteredPageRecords = useMemo(() => {
@@ -1080,7 +1231,8 @@ export function UnifiedAgendaView({
               prev.map((x) => (x.id === updated.id ? { ...x, ...updated } : x))
             );
           }}
-          onRequestDateRange={(s, e) => void handleCalendarRequestRange(s, e)}
+          onRequestDateRange={handleCalendarRequestRange}
+          isLoadingRange={isLoadingRange}
           onQuickAdvance={isAdmin ? (rec) => void handleQuickAdvance(rec) : undefined}
         />
       ) : (

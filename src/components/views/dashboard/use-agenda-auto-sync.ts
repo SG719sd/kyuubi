@@ -19,6 +19,7 @@ interface UseAgendaAutoSyncOptions {
     items: AgendaRecord[];
     windowStart?: string;
     windowEnd?: string;
+    windowTruncated?: boolean;
   }) => void;
 }
 
@@ -110,6 +111,7 @@ export function useAgendaAutoSync({
             items: res.items,
             windowStart: res.windowStart,
             windowEnd: res.windowEnd,
+            windowTruncated: 'windowTruncated' in res ? Boolean(res.windowTruncated) : false,
           });
         } else if (res.signature) {
           signatureRef.current = res.signature;

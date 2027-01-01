@@ -72,6 +72,7 @@ export default async function ComandePage({
       <ComandeView
         comandi={agendaWindow.items}
         initialWindow={{ start: agendaWindow.windowStart, end: agendaWindow.windowEnd }}
+        initialWindowTruncated={agendaWindow.windowTruncated}
         initialSyncSignature={agendaWindow.syncSignature}
         initialMigrationRequired={agendaWindow.migrationRequired}
         initialUrlState={initialUrlState}

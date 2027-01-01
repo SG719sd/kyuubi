@@ -45,7 +45,13 @@ interface UnifiedAgendaCalendarProps {
   onSelectRecord: (record: AgendaRecord) => void;
   onNewAtSlot: (dateStr: string, timeStr: string, staffId?: number | null) => void;
   onRescheduleSuccess: (updated: Partial<AgendaRecord> & { id: number }) => void;
-  onRequestDateRange?: (startIso: string, endIso: string) => void;
+  onRequestDateRange?: (
+    startIso: string,
+    endIso: string,
+    activeDayStartIso?: string,
+    activeDayEndIso?: string
+  ) => void;
+  isLoadingRange?: boolean;
   onQuickAdvance?: (record: AgendaRecord) => void;
 }
 
@@ -278,6 +284,7 @@ export function UnifiedAgendaCalendar({
   onNewAtSlot,
   onRescheduleSuccess,
   onRequestDateRange,
+  isLoadingRange = false,
   onQuickAdvance,
 }: UnifiedAgendaCalendarProps) {
   const cfg = getAgendaModuleConfig(module);
@@ -322,14 +329,28 @@ export function UnifiedAgendaCalendar({
   }, [selectedDate]);
 
   // Richiesta lazy dei dati quando l'utente naviga fuori dalla finestra corrente
+  // (passa anche i confini del giorno attivo per eventuale fallback se la settimana supera 500 record)
   useEffect(() => {
     if (!onRequestDateRange) return;
     const start = new Date(activeWeekDays[0]);
     start.setHours(0, 0, 0, 0);
     const end = new Date(activeWeekDays[6]);
     end.setHours(23, 59, 59, 999);
-    onRequestDateRange(start.toISOString(), end.toISOString());
-  }, [activeWeekDays, onRequestDateRange]);
+    if (subView === 'day') {
+      const dayStart = new Date(selectedDate);
+      dayStart.setHours(0, 0, 0, 0);
+      const dayEnd = new Date(selectedDate);
+      dayEnd.setHours(23, 59, 59, 999);
+      onRequestDateRange(
+        start.toISOString(),
+        end.toISOString(),
+        dayStart.toISOString(),
+        dayEnd.toISOString()
+      );
+    } else {
+      onRequestDateRange(start.toISOString(), end.toISOString());
+    }
+  }, [activeWeekDays, selectedDate, subView, onRequestDateRange]);
 
   const filteredRecords = useMemo(() => {
     return records.filter((r) => {
@@ -407,12 +428,19 @@ export function UnifiedAgendaCalendar({
 
   const totalHeightPx = hoursList.length * HOUR_HEIGHT;
 
+  const visibleStaffIds = useMemo(
+    () => new Set(professionisti.map((p) => Number(p.id))),
+    [professionisti]
+  );
+
   // Colonne vista Giorno: operatori selezionati o tutti (più colonna "Non assegnati" se presenti)
   const dayColumns = useMemo(() => {
     const dayKey = toLocalDateStr(selectedDate);
     const hasUnassigned = filteredRecords.some((r) => {
-      if (!r.tms_inizio || r.id_professionista) return false;
-      return toLocalDateStr(new Date(r.tms_inizio)) === dayKey;
+      if (!r.tms_inizio) return false;
+      if (toLocalDateStr(new Date(r.tms_inizio)) !== dayKey) return false;
+      if (!r.id_professionista) return true;
+      return activeStaff === 'all' && !visibleStaffIds.has(Number(r.id_professionista));
     });
 
     if (activeStaff === 'none') {
@@ -435,7 +463,7 @@ export function UnifiedAgendaCalendar({
       cols.push({ id: null, name: cfg.labels.operatorUnassigned, colore: '#64748b' });
     }
     return cols;
-  }, [activeStaff, staffIdNum, professionisti, filteredRecords, selectedDate, cfg.labels.operatorUnassigned]);
+  }, [activeStaff, staffIdNum, professionisti, visibleStaffIds, filteredRecords, selectedDate, cfg.labels.operatorUnassigned]);
 
   const navigatePeriod = (dir: -1 | 1) => {
     const next = new Date(selectedDate);
@@ -668,10 +696,10 @@ export function UnifiedAgendaCalendar({
                 <span>
                   Fascia {formatHour(startHour)}–{formatHour(endHour)}
                 </span>
-                {isRescheduling && (
-                  <span className="inline-flex items-center gap-1 text-slate-600 font-semibold">
+                {(isRescheduling || isLoadingRange) && (
+                  <span className="inline-flex items-center gap-1 text-slate-600 dark:text-slate-300 font-semibold">
                     <Loader2 className="w-3 h-3 animate-spin" />
-                    Aggiorno...
+                    {isRescheduling ? 'Aggiorno...' : 'Carico...'}
                   </span>
                 )}
               </div>
@@ -938,7 +966,13 @@ export function UnifiedAgendaCalendar({
                       if (!r.tms_inizio) return false;
                       const d = new Date(r.tms_inizio);
                       if (!isSameDay(d, selectedDate)) return false;
-                      if (col.id === null) return !r.id_professionista;
+                      if (col.id === null) {
+                        if (!r.id_professionista) return true;
+                        return (
+                          activeStaff === 'all' &&
+                          !visibleStaffIds.has(Number(r.id_professionista))
+                        );
+                      }
                       return Number(r.id_professionista) === col.id;
                     });
                     const laidOut = layoutOverlappingEvents(colEvents, startHour);

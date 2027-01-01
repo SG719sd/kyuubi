@@ -66,6 +66,7 @@ export default async function PrenotazioniPage({
       <PrenotazioniView
         prenotazioni={agendaWindow.items}
         initialWindow={{ start: agendaWindow.windowStart, end: agendaWindow.windowEnd }}
+        initialWindowTruncated={agendaWindow.windowTruncated}
         initialSyncSignature={agendaWindow.syncSignature}
         initialMigrationRequired={agendaWindow.migrationRequired}
         initialUrlState={initialUrlState}

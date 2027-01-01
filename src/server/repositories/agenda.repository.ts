@@ -115,6 +115,7 @@ export interface ListAgendaOptions {
   stato?: string;
   id_professionista?: number | 'none' | null;
   limit?: number;
+  ascending?: boolean;
 }
 
 export interface PaginatedAgendaResult {
@@ -131,18 +132,19 @@ export class AgendaRepository {
     module: AgendaModule,
     hubId: string,
     options?: ListAgendaOptions
-  ): Promise<{ items: AgendaRecord[]; migrationRequired?: boolean }> {
+  ): Promise<{ items: AgendaRecord[]; truncated?: boolean; migrationRequired?: boolean }> {
     const cfg = getAgendaModuleConfig(module);
     const supabase = await createClient();
     const safeLimit = Math.min(Math.max(Math.trunc(Number(options?.limit) || 300), 1), 500);
+    const ascending = options?.ascending ?? false;
 
     let query = supabase
       .from(cfg.headerTable)
-      .select(buildLiteSelect(module))
+      .select(buildLiteSelect(module), { count: 'exact' })
       .eq('id_hub', hubId)
       .is('deleted_at', null)
-      .order('tms_inizio', { ascending: false, nullsFirst: false })
-      .order('id', { ascending: false })
+      .order('tms_inizio', { ascending, nullsFirst: false })
+      .order('id', { ascending })
       .limit(safeLimit);
 
     const safeStart = sanitizeDateIso(options?.startDate);
@@ -177,10 +179,10 @@ export class AgendaRepository {
       query = query.eq('id_professionista', Math.trunc(options.id_professionista));
     }
 
-    const { data, error } = await query;
+    const { data, count, error } = await query;
     if (error) {
       if (module !== 'prenotazioni' && isMissingTableError(error)) {
-        return { items: [], migrationRequired: true };
+        return { items: [], truncated: false, migrationRequired: true };
       }
       throw new Error(error.message);
     }
@@ -189,7 +191,9 @@ export class AgendaRepository {
       ...row,
       module,
     }));
-    return { items };
+    const truncated =
+      typeof count === 'number' ? items.length < count : items.length >= safeLimit;
+    return { items, truncated };
   }
 
   /**
