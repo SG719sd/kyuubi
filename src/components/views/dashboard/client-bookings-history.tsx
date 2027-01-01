@@ -12,6 +12,7 @@ import {
   ShoppingBag,
   Wrench,
   User,
+  Copy,
 } from 'lucide-react';
 import { listClienteStoricoAllAction } from '@/server/actions/agenda.actions';
 import type { AgendaRecord } from '@/server/repositories/agenda.repository';
@@ -27,6 +28,8 @@ interface ClientBookingsHistoryProps {
   excludeModule?: AgendaModule;
   accentColor?: 'indigo' | 'rose' | 'amber';
   defaultExpanded?: boolean;
+  onCopyItems?: (record: AgendaRecord) => void;
+  copyableItemTypes?: Array<'servizio' | 'prodotto' | 'piatto'>;
 }
 
 type CategoryFilter = 'tutte' | AgendaModule;
@@ -114,6 +117,8 @@ export default function ClientBookingsHistory({
   excludeModule,
   accentColor = 'indigo',
   defaultExpanded = true,
+  onCopyItems,
+  copyableItemTypes,
 }: ClientBookingsHistoryProps) {
   const [bookings, setBookings] = useState<AgendaRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -189,17 +194,23 @@ export default function ClientBookingsHistory({
           text: 'text-rose-600 dark:text-rose-400',
           border: 'border-rose-200 dark:border-rose-900/50',
           tabActive: 'bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-400 shadow-2xs',
+          copyBtn:
+            'border-rose-200 dark:border-rose-800/70 bg-rose-50/80 dark:bg-rose-950/40 text-rose-700 dark:text-rose-300 hover:bg-rose-100 dark:hover:bg-rose-900/60',
         }
       : accentColor === 'amber'
       ? {
           text: 'text-amber-600 dark:text-amber-400',
           border: 'border-amber-200 dark:border-amber-900/50',
           tabActive: 'bg-white dark:bg-slate-900 text-amber-600 dark:text-amber-400 shadow-2xs',
+          copyBtn:
+            'border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300 hover:bg-amber-100 dark:hover:bg-amber-900/60',
         }
       : {
           text: 'text-indigo-600 dark:text-indigo-400',
           border: 'border-indigo-200 dark:border-indigo-900/50',
           tabActive: 'bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs',
+          copyBtn:
+            'border-indigo-200 dark:border-indigo-800/70 bg-indigo-50/80 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60',
         };
 
   if (!rubricaId && !userId) return null;
@@ -408,19 +419,39 @@ export default function ClientBookingsHistory({
                     </div>
 
                     {b.items && b.items.length > 0 && (
-                      <div className="text-[11px] text-slate-600 dark:text-slate-300 pt-1 border-t border-slate-100 dark:border-slate-800/80 leading-snug">
-                        {b.items
-                          .map((it) => {
-                            const label =
-                              it.titolo_item ||
-                              (it.tipo === 'piatto'
-                                ? `Piatto #${it.id_item}`
-                                : it.tipo === 'prodotto'
-                                ? `Prodotto #${it.id_item}`
-                                : `Servizio #${it.id_item}`);
-                            return `${it.quantita || 1}x ${label}`;
-                          })
-                          .join(' · ')}
+                      <div className="pt-1 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2">
+                        <div className="text-[11px] text-slate-600 dark:text-slate-300 leading-snug min-w-0">
+                          {b.items
+                            .map((it) => {
+                              const label =
+                                it.titolo_item ||
+                                (it.tipo === 'piatto'
+                                  ? `Piatto #${it.id_item}`
+                                  : it.tipo === 'prodotto'
+                                  ? `Prodotto #${it.id_item}`
+                                  : `Servizio #${it.id_item}`);
+                              return `${it.quantita || 1}x ${label}`;
+                            })
+                            .join(' · ')}
+                        </div>
+
+                        {onCopyItems &&
+                          (!copyableItemTypes ||
+                            b.items.some((it) =>
+                              copyableItemTypes.includes(
+                                (it.tipo as 'servizio' | 'prodotto' | 'piatto') || 'servizio'
+                              )
+                            )) && (
+                            <button
+                              type="button"
+                              onClick={() => onCopyItems(b)}
+                              title="Carica queste voci mantenendo data e ora selezionate"
+                              className={`shrink-0 px-2 py-1 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap ${accentClasses.copyBtn}`}
+                            >
+                              <Copy className="w-3 h-3" />
+                              <span>Usa servizi</span>
+                            </button>
+                          )}
                       </div>
                     )}
 

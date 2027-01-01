@@ -55,8 +55,8 @@ interface UnifiedAgendaCalendarProps {
   onQuickAdvance?: (record: AgendaRecord) => void;
 }
 
-const HOUR_HEIGHT = 96;
-const SLOT_MINUTES = 30;
+const HOUR_HEIGHT = 112;
+const QUARTER_SLOTS = [0, 15, 30, 45] as const;
 const DAY_SHORT = ['Dom', 'Lun', 'Mar', 'Mer', 'Gio', 'Ven', 'Sab'];
 
 function toLocalDateStr(d: Date): string {
@@ -985,11 +985,17 @@ export function UnifiedAgendaCalendar({
                         }`}
                       >
                         {hoursList.map((hour) =>
-                          [0, SLOT_MINUTES].map((minute) => {
+                          QUARTER_SLOTS.map((minute) => {
                             const slotKey = `d-${col.id ?? 'u'}-${hour}-${minute}`;
                             const timeStr = `${String(hour).padStart(2, '0')}:${String(
                               minute
                             ).padStart(2, '0')}`;
+                            const borderClass =
+                              minute === 45
+                                ? 'border-slate-200/90 dark:border-slate-800/90'
+                                : minute === 15
+                                ? 'border-dashed border-slate-200/70 dark:border-slate-800/70'
+                                : 'border-dotted border-slate-200/45 dark:border-slate-800/45';
                             return (
                               <div
                                 key={slotKey}
@@ -1004,16 +1010,12 @@ export function UnifiedAgendaCalendar({
                                   e.preventDefault();
                                   void handleDropOnSlot(selectedDate, hour, minute, col.id);
                                 }}
-                                style={{ height: `${HOUR_HEIGHT / 2}px` }}
-                                className={`border-b ${
-                                  minute === 0
-                                    ? 'border-dashed border-slate-200/60 dark:border-slate-800/60'
-                                    : 'border-slate-200/90 dark:border-slate-800/90'
-                                } cursor-pointer group/slot transition-colors relative ${
+                                style={{ height: `${HOUR_HEIGHT / 4}px` }}
+                                className={`border-b ${borderClass} cursor-pointer group/slot transition-colors relative ${
                                   dragOverKey === slotKey ? theme.dragOver : theme.slotHover
                                 }`}
                               >
-                                <span className="opacity-0 group-hover/slot:opacity-100 absolute right-1.5 top-1 text-[9px] font-bold text-slate-400 inline-flex items-center gap-0.5 pointer-events-none">
+                                <span className="opacity-0 group-hover/slot:opacity-100 absolute right-1.5 top-0.5 text-[9px] leading-none font-bold text-slate-400 inline-flex items-center gap-0.5 pointer-events-none">
                                   <Plus className="w-2.5 h-2.5" />
                                   {timeStr}
                                 </span>
@@ -1043,14 +1045,21 @@ export function UnifiedAgendaCalendar({
                         }`}
                       >
                         {hoursList.map((hour) =>
-                          [0, SLOT_MINUTES].map((minute) => {
+                          QUARTER_SLOTS.map((minute) => {
                             const slotKey = `w-${dayKey}-${hour}-${minute}`;
                             const timeStr = `${String(hour).padStart(2, '0')}:${String(
                               minute
                             ).padStart(2, '0')}`;
+                            const borderClass =
+                              minute === 45
+                                ? 'border-slate-200/85 dark:border-slate-800/85'
+                                : minute === 15
+                                ? 'border-dashed border-slate-200/60 dark:border-slate-800/60'
+                                : 'border-dotted border-slate-200/40 dark:border-slate-800/40';
                             return (
                               <div
                                 key={slotKey}
+                                title={timeStr}
                                 onClick={() => onNewAtSlot(dayKey, timeStr, staffIdNum)}
                                 onDragOver={(e) => {
                                   if (!isAdmin) return;
@@ -1062,12 +1071,8 @@ export function UnifiedAgendaCalendar({
                                   e.preventDefault();
                                   void handleDropOnSlot(day, hour, minute);
                                 }}
-                                style={{ height: `${HOUR_HEIGHT / 2}px` }}
-                                className={`border-b ${
-                                  minute === 0
-                                    ? 'border-dashed border-slate-200/50 dark:border-slate-800/50'
-                                    : 'border-slate-200/80 dark:border-slate-800/80'
-                                } cursor-pointer transition-colors ${
+                                style={{ height: `${HOUR_HEIGHT / 4}px` }}
+                                className={`border-b ${borderClass} cursor-pointer transition-colors ${
                                   dragOverKey === slotKey ? theme.dragOver : theme.slotHover
                                 }`}
                               />

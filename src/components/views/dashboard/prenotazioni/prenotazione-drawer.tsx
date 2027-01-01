@@ -525,6 +525,60 @@ export default function PrenotazioneDrawer({
     setItems((prev) => prev.filter((_, idx) => idx !== index));
   };
 
+  // Carica i servizi da una prenotazione dello storico mantenendo data, ora e operatore selezionati
+  const handleCopyFromHistory = (record: AgendaRecord) => {
+    const sourceItems = (record.items || []).filter((it) => (it.tipo || 'servizio') === 'servizio');
+    if (sourceItems.length === 0) {
+      toast.error('Nessun servizio riutilizzabile in questa registrazione.');
+      return;
+    }
+
+    const mapped: ItemLine[] = [];
+    let skipped = 0;
+
+    for (const it of sourceItems) {
+      const activeMatch = availableServizi.find((s) => Number(s.id) === Number(it.id_item));
+      const rawMatch = servizi.find((s) => Number(s.id) === Number(it.id_item));
+      if (!activeMatch && !rawMatch) {
+        skipped += 1;
+        continue;
+      }
+
+      const fallbackTitle = it.titolo_item || rawMatch?.titolo || `Servizio #${it.id_item}`;
+      const duration =
+        Number(it.tempo_minuti) > 0
+          ? Number(it.tempo_minuti)
+          : Number(activeMatch?.tempo_minuti ?? rawMatch?.tempo_minuti ?? 30);
+      const price =
+        activeMatch !== undefined
+          ? Number(activeMatch.prezzo || 0)
+          : Number(rawMatch?.prezzo ?? it.prezzo ?? 0);
+
+      mapped.push({
+        id_item: Number(it.id_item),
+        tipo: 'servizio',
+        titolo: activeMatch?.titolo || fallbackTitle,
+        quantita: Math.max(1, Number(it.quantita) || 1),
+        prezzo: price,
+        tempo_minuti: Math.max(5, duration),
+        note: it.note || '',
+      });
+    }
+
+    if (mapped.length === 0) {
+      toast.error('I servizi di questa prenotazione non sono più presenti in catalogo.');
+      return;
+    }
+
+    setItems(mapped);
+    setManualTotalPrice(null);
+    const totalMin = mapped.reduce((acc, it) => acc + it.tempo_minuti * it.quantita, 0);
+    toast.success(
+      `Caricati ${mapped.length} ${mapped.length === 1 ? 'servizio' : 'servizi'} dallo storico (${totalMin} min)` +
+        (skipped > 0 ? ` · ${skipped} non più disponibili` : '')
+    );
+  };
+
   const handleUpdateItemDuration = (index: number, newMinutes: number) => {
     const clamped = Math.max(5, newMinutes);
     setItems((prev) =>
@@ -983,6 +1037,8 @@ export default function PrenotazioneDrawer({
                       excludeModule="prenotazioni"
                       accentColor={mode === 'comanda' ? 'rose' : mode === 'carrello' ? 'amber' : 'indigo'}
                       defaultExpanded={true}
+                      onCopyItems={isAdmin && mode === 'prenotazione' ? handleCopyFromHistory : undefined}
+                      copyableItemTypes={['servizio']}
                     />
                   </div>
                 ) : showQuickAddClient ? (

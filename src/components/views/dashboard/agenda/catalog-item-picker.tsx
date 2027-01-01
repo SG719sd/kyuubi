@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import {
   Search,
   X,
@@ -13,6 +13,8 @@ import {
   Clock,
   ChevronDown,
   ChevronUp,
+  ChevronLeft,
+  ChevronRight,
   Package,
   UserCheck,
 } from 'lucide-react';
@@ -165,6 +167,13 @@ export function CatalogItemPicker({
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('__ALL__');
   const [expanded, setExpanded] = useState(false);
+  const favSliderRef = useRef<HTMLDivElement | null>(null);
+
+  const scrollFavSlider = (dir: -1 | 1) => {
+    const el = favSliderRef.current;
+    if (!el) return;
+    el.scrollBy({ left: dir * 220, behavior: 'smooth' });
+  };
 
   const safeActiveKind: CatalogItemKind = allowedKinds.includes(activeKind)
     ? activeKind
@@ -265,10 +274,11 @@ export function CatalogItemPicker({
     });
   }, [safeActiveKind, servizi, prodotti, piatti]);
 
-  const favoritesCount = useMemo(
-    () => allEntries.filter((e) => e.preferito).length,
+  const favoriteEntries = useMemo(
+    () => allEntries.filter((e) => e.preferito),
     [allEntries]
   );
+  const favoritesCount = favoriteEntries.length;
 
   // Categorie ordinate con conteggio
   const categories = useMemo(() => {
@@ -391,6 +401,91 @@ export function CatalogItemPicker({
               </button>
             );
           })}
+        </div>
+      )}
+
+      {/* Slide rapida dei preferiti / in evidenza */}
+      {favoriteEntries.length > 0 && !searchQuery.trim() && (
+        <div className="bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/80 dark:border-amber-900/50 rounded-2xl p-2.5 space-y-2 min-w-0 max-w-full">
+          <div className="flex items-center justify-between gap-2 px-0.5">
+            <span className="text-[10px] font-black uppercase tracking-wider text-amber-800 dark:text-amber-300 flex items-center gap-1">
+              <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
+              <span>In evidenza</span>
+              <span className="text-amber-600/80 dark:text-amber-400/80 tabular-nums">
+                ({favoriteEntries.length})
+              </span>
+            </span>
+
+            {favoriteEntries.length > 2 && (
+              <div className="hidden sm:flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => scrollFavSlider(-1)}
+                  aria-label="Scorri preferiti indietro"
+                  className="w-6 h-6 rounded-lg bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-950/60 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronLeft className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => scrollFavSlider(1)}
+                  aria-label="Scorri preferiti avanti"
+                  className="w-6 h-6 rounded-lg bg-white dark:bg-slate-900 border border-amber-200/80 dark:border-amber-900/60 text-amber-700 dark:text-amber-300 hover:bg-amber-100/70 dark:hover:bg-amber-950/60 flex items-center justify-center cursor-pointer transition-colors"
+                >
+                  <ChevronRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+          </div>
+
+          <div
+            ref={favSliderRef}
+            className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory pb-1 -mx-0.5 px-0.5 scroll-smooth"
+          >
+            {favoriteEntries.map((entry) => {
+              const selectedQty = qtyMap.get(`${entry.kind}:${entry.id}`) || 0;
+              const isSelected = selectedQty > 0;
+              return (
+                <button
+                  key={`fav-slide-${entry.kind}-${entry.id}`}
+                  type="button"
+                  onClick={() => onAdd(entry.kind, entry.raw)}
+                  className={`w-[152px] sm:w-[168px] shrink-0 snap-start rounded-xl border p-2.5 text-left flex flex-col justify-between gap-2 transition-all cursor-pointer ${
+                    isSelected
+                      ? `${meta.ringSelected} shadow-xs`
+                      : 'bg-white dark:bg-slate-900 border-amber-200/70 dark:border-slate-800 hover:border-amber-400 dark:hover:border-amber-700 hover:shadow-xs'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-1.5 min-w-0">
+                    <span className="text-[11px] sm:text-xs font-bold text-slate-900 dark:text-white leading-snug line-clamp-2 min-w-0">
+                      {entry.titolo}
+                    </span>
+                    {isSelected ? (
+                      <span
+                        className={`shrink-0 min-w-[20px] h-5 px-1 rounded-md text-[10px] font-black flex items-center justify-center tabular-nums ${meta.stepperBtn}`}
+                      >
+                        ×{selectedQty}
+                      </span>
+                    ) : (
+                      <Plus className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between gap-1 text-[11px] tabular-nums">
+                    <span className="font-extrabold text-slate-900 dark:text-white">
+                      € {entry.prezzo.toFixed(2)}
+                    </span>
+                    {entry.tempoMinuti !== null && (
+                      <span className="text-[10px] text-slate-500 dark:text-slate-400 inline-flex items-center gap-0.5">
+                        <Clock className="w-2.5 h-2.5" />
+                        {entry.tempoMinuti}m
+                      </span>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
 
