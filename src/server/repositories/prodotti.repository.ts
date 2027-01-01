@@ -20,7 +20,7 @@ export class ProdottiRepository {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from('prodotti')
-      .select('id, titolo, categoria, brand, prezzo_nuovo, prezzo_listino, tempo_minuti, is_active, prenotabile, quantita_nuovo, ordine')
+      .select('id, titolo, categoria, brand, prezzo_nuovo, prezzo_listino, tempo_minuti, is_active, prenotabile, preferito, quantita_nuovo, ordine')
       .eq('id_hub', hubId)
       .is('deleted_at', null)
       .order('ordine', { ascending: true })

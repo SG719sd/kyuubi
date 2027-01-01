@@ -20,7 +20,7 @@ export class PiattiRepository {
     const supabase = await createClient();
     const { data, error } = await supabase
       .from('piatti')
-      .select('id, titolo, categoria, prezzo, is_active, is_disponibile, prenotabile, ordine')
+      .select('id, titolo, categoria, prezzo, is_active, is_disponibile, prenotabile, preferito, ordine')
       .eq('id_hub', hubId)
       .is('deleted_at', null)
       .order('ordine', { ascending: true })
